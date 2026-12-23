@@ -1,0 +1,15 @@
+# .NET build output
+bin/
+obj/
+
+# Test results and coverage reports
+TestResults/
+
+# Local environment and secrets (.env.example is the tracked template)
+.env
+.env.*
+!.env.example
+
+# IDE user state
+*.user
+.vs/
