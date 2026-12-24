@@ -133,3 +133,42 @@ The five NFR-5 error categories are represented and independently testable, with
 - Add the generic host, validated `AppOptions`, and amended `src/appsettings.json` configuration path.
 - Add offline xUnit coverage for startup validation, configuration precedence, `--health`, invalid configuration and the stray-YAML warning.
 - Document only approved dependencies/configuration keys and record implementation status from execution evidence.
+
+# Approved Foundation implementation
+
+The newer approved Foundation issue supersedes the earlier conditional-stop note above for this slice. Scope is limited to FR-1, FR-1A, FR-3, FR-4, FR-9, the approved synthetic fixture producer and SQLite migrations; FR-5, FR-8, FR-10–FR-23, UI, IPC, leaderboard and telemetry remain out of scope.
+
+Approved clarifications: `C9_CONFIG_PATH` is a bootstrap override for selecting the JSON file (default `src/appsettings.json`); audit rows use compact UTF-8 JSON in SQL column order, SHA-256, and 64 zeroes for the initial `prev_hash`.
+
+Storage schema resolution: `docs/requirements/03-commsclock.md` §10 supplies the exact `schema_migrations`, `sessions`, and `audit_log` definitions and `ix_audit_ts`; use that DDL exactly. The task-approved compact UTF-8 JSON/SHA-256 hash convention supplies the audit-chain serialization and genesis value.
+
+### ✓ Step 4: Implement and verify the approved Foundation slice
+- Configure host/options/logging, `--health`, `--smoke`, and the exact six documented non-secret environment keys.
+- Generate and validate the approved synthetic fixture, model contract, manifest checksums, and dataset-load audit.
+- Add embedded, idempotent SQLite migrations and the specified storage dependency.
+- Add the required integration/unit coverage before claiming any scoped FR complete; update dependency/status/JetBrains evidence from actual results.
+- Run build, tests, format, dependency audit, and applicable repository checks; do not modify `Makefile` or either guard script, and do not commit.
+
+### ✓ Step 5: Implement and verify F1 outcome engine
+- Implement the pure FR-8 scorer over typed `RoundState`, call definitions, and the approved `parameters.json` values; keep file I/O outside `src/core`.
+- Add FsCheck properties and FR-8/FR-10 fixture parity tests for every state, call score, and stored baseline; do not recompute baselines at runtime.
+- Mark `outcome_engine` ready only after the engine lands, then update F1 traceability and JetBrains evidence from actual test results.
+- Run the F1 property/parity suite, regression tests, build, format, coverage, and applicable offline gates; preserve the existing Foundation work and do not start F2 or commit.
+
+### ✓ Step 6: Implement and verify F2 FSM & lifecycle
+- Implement only FR-5, FR-6 and FR-7. Use `Idle → ShowState → Decision → Reveal → Idle`; a confirmed Reset request from any non-Reset state enters Reset, then Reset returns to Idle. Keep the FSM deterministic and I/O-free; the controller logs `C9-STATE-001` and returns to Idle after illegal transitions.
+- Preserve v1’s 5-second ShowState, 45-second Decision and 8-second Reveal timings. Use cancellation-token-based delays, cancel the decision timer on early lock, and ensure shutdown awaits/cancels outstanding timer work. Do not implement the UI confirmation chord or FR-15 kiosk behavior.
+- For FR-7, identify stale ownership by process liveness using a lock record with PID and process-start timestamp; archive an existing `data/session.json` as `data/session.recovered.<UTC timestamp>.json` without pruning prior archives, recover to Idle, and log `RECOVERED`/`C9-STATE-002`.
+- Add table-driven FSM, timer cancellation/no-untokened-delay, and stale/fresh/missing-lock recovery tests. Update traceability, implementation status and JetBrains evidence only from actual test results.
+- Run F2 tests, regression suite, build, format, coverage and applicable offline gates; preserve all existing uncommitted F0/F1 changes, do not modify guard scripts or Makefile, and do not commit.
+
+### ✓ Step 7: Implement and verify F3 UI
+- Implement only FR-2, FR-11 and FR-15; keep views logic-free, keep view models independently testable, and reuse the existing round lifecycle/configuration without starting F4 or later requirements.
+- Add the non-dismissible localized Reveal disclaimer at a tested size of at least 14 pt, and implement the approved kiosk/idle/reset/exit behavior without file dialogs.
+- Add view-model and headless UI tests for the F3 gate, then update dependency/license/CVE evidence, implementation traceability and JetBrains evidence only from actual results.
+- Run F3 tests, regression suite, build, format, coverage, dependency audit and applicable repository checks; preserve prior uncommitted work, do not modify guard scripts or Makefile, and do not commit.
+- Approved package pins: Avalonia, Avalonia.Desktop, Avalonia.Themes.Fluent and Avalonia.Headless.XUnit 11.1.5; CommunityToolkit.Mvvm 8.3.2.
+- Compatibility correction: `Avalonia.Headless.XUnit` 11.1.2 resolved an incompatible headless runtime; user approved 11.1.5 to align with the app packages.
+- Security correction approved: the user authorized direct `Tmds.DBus.Protocol` 0.21.3 to override the High advisory in Avalonia.FreeDesktop's minimum 0.16.0 dependency; the official advisory identifies 0.21.3 as patched.
+- Approved FR-15 behavior: `Ctrl+Alt+Shift+Q` exits kiosk mode; `R` arms inline reset confirmation and `Ctrl+Alt+Shift+R` confirms while any other key cancels; any keyboard/pointer input resets `C9_SESSION_IDLE_SEC`, expiry in any phase returns to Idle; rounds cycle through fixture array order and wrap.
+- Approved round interactions: Idle shows a Start Round control; a confirmed reset returns to Idle without consuming the current fixture state; an unselected 45-second timeout shows a no-call-selected message in Reveal and does not compute or compare a player score.

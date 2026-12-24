@@ -1,4 +1,21 @@
 {
+  "formula_version": "1.0.0",
+  "clamp": {
+    "gold_denominator": 5000,
+    "objective_denominator": 3,
+    "alive_denominator": 5,
+    "minute_base": 20,
+    "minute_span": 20
+  },
+  "weights": {
+    "gold": 0.6,
+    "objective": 0.4,
+    "risk": 0.3
+  },
+  "risk_escalation": 0.5,
+  "gold_escalation_alive": 0.5,
+  "gold_escalation_minute": 0.25,
   "source": "design",
-  "rationale": "Scaffold placeholder only. Replace with the complete project-specific parameter schema from approved requirements before implementation."
+  "rationale": "Design-approved normalization, scoring weights, and context multipliers define the synthetic outcome formula.",
+  "synthetic": true
 }

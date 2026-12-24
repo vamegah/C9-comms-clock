@@ -24,9 +24,12 @@ internal sealed class AppProcess : IDisposable
         var outputDirectory = Path.Combine(Path.GetTempPath(), $"C9-CommsClock-{Guid.NewGuid():N}");
         Directory.CreateDirectory(outputDirectory);
 
-        foreach (var file in Directory.EnumerateFiles(sourceDirectory))
+        foreach (var file in Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.AllDirectories))
         {
-            File.Copy(file, Path.Combine(outputDirectory, Path.GetFileName(file)));
+            var relativePath = Path.GetRelativePath(sourceDirectory, file);
+            var destinationPath = Path.Combine(outputDirectory, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+            File.Copy(file, destinationPath);
         }
 
         return new AppProcess(outputDirectory);
@@ -87,6 +90,17 @@ internal sealed class AppProcess : IDisposable
 
     public void Dispose()
     {
+        foreach (var file in Directory.EnumerateFiles(_outputDirectory, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        foreach (var directory in Directory.EnumerateDirectories(_outputDirectory, "*", SearchOption.AllDirectories)
+                     .OrderByDescending(path => path.Length))
+        {
+            File.SetAttributes(directory, FileAttributes.Normal);
+        }
+
         Directory.Delete(OutputDirectory, recursive: true);
     }
 }

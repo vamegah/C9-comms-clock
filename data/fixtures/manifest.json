@@ -1,0 +1,25 @@
+{
+  "files": [
+    {
+      "path": "states.json",
+      "sha256": "7214e1fae905ffbd8315e5d7184b497b215583a4043b87ba08784360a31e7931",
+      "row_count": 120,
+      "schema_version": "1.0.0"
+    },
+    {
+      "path": "../calls.json",
+      "sha256": "a5c43ed79fb03c49004f06cfc3c18759fbcec19b763234a5450b5dd5784c666e",
+      "row_count": 4
+    },
+    {
+      "path": "../parameters.json",
+      "sha256": "fd556935e6868153babfa8315ea815352f51747cb12543c536a238539544100a",
+      "row_count": 1
+    }
+  ],
+  "dataset_id": "c9-synthetic-2026",
+  "generator_sha256": "61155c314b90b89aa0154a50700bde32e2ba6b9b9e8da06243bd7018c31681d3",
+  "seed": 20260101,
+  "synthetic": true,
+  "created_at": "2026-01-14T00:00:00Z"
+}

@@ -17,90 +17,135 @@ public sealed class HostConfigurationTests
         var result = await app.RunAsync(["--health"]);
 
         Assert.Equal(0, result.ExitCode);
-        using var status = ReadStatus(Path.Combine(app.OutputDirectory, "data", "status.json"));
-        Assert.Equal("ok", status.RootElement.GetProperty("status").GetString());
-        Assert.Equal(JsonValueKind.Null, status.RootElement.GetProperty("code").ValueKind);
-        Assert.Empty(status.RootElement.GetProperty("errors").EnumerateArray());
+        using var status = ReadStatus(Path.Combine(app.OutputDirectory, "data", "health.json"));
+        Assert.Equal("ready", status.RootElement.GetProperty("status").GetString());
+        Assert.Matches("^[0-9a-f]{40}$", status.RootElement.GetProperty("code_version").GetString() ?? string.Empty);
         AssertUtcTimestamp(status.RootElement.GetProperty("generated_at").GetString());
+        Assert.Equal(
+            ["config", "design_params", "dataset_manifest", "dataset_checksum", "dataset_schema", "baselines", "sqlite_migrations", "outcome_engine"],
+            status.RootElement.GetProperty("checks").EnumerateArray()
+                .Select(check => check.GetProperty("id").GetString() ?? string.Empty).ToArray());
+        var checkResults = status.RootElement.GetProperty("checks").EnumerateArray()
+            .ToDictionary(check => check.GetProperty("id").GetString()!, check => check.GetProperty("result").GetString()!);
+        Assert.Equal("pass", checkResults["design_params"]);
+        Assert.Equal("pass", checkResults["outcome_engine"]);
+        Assert.All(checkResults.Values, result => Assert.NotEqual("not_configured", result));
+        Assert.DoesNotContain(checkResults.Values, result => result == "fail");
+        Assert.True(status.RootElement.GetProperty("config").GetProperty("loaded").GetBoolean());
+        Assert.Equal("appsettings.json", status.RootElement.GetProperty("config").GetProperty("source").GetString());
+        Assert.Equal("file", status.RootElement.GetProperty("config").GetProperty("layer").GetString());
+        Assert.Equal("c9-synthetic-2026", status.RootElement.GetProperty("dataset").GetProperty("dataset_id").GetString());
+        Assert.True(status.RootElement.GetProperty("dataset").GetProperty("synthetic").GetBoolean());
+        AssertLogLines(result.StandardOutput);
+        var logFiles = Directory.EnumerateFiles(Path.Combine(app.OutputDirectory, "data", "logs"), "commsclock-*.log").ToArray();
+        Assert.Single(logFiles);
+        AssertLogLines(File.ReadAllText(logFiles[0]));
     }
 
     [Fact]
     public async Task InvalidConfigurationExitsWithStableCodeAndWritesErrorStatus()
     {
         using var app = AppProcess.Create();
-        File.WriteAllText(Path.Combine(app.OutputDirectory, "appsettings.json"), "{\"DataDirectory\":\"\"}");
+        WriteConfig(app, "{\"DataDir\":\"\"}");
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(4, result.ExitCode);
         Assert.Contains("C9-CONFIG-006", result.StandardError);
-        Assert.Contains("DataDirectory", result.StandardError);
-        Assert.DoesNotContain(" at C9CommsClock.", result.StandardError);
-        using var status = ReadStatus(Path.Combine(app.OutputDirectory, "data", "status.json"));
-        Assert.Equal("error", status.RootElement.GetProperty("status").GetString());
-        Assert.Equal("C9-CONFIG-006", status.RootElement.GetProperty("code").GetString());
-        Assert.Contains(
-            status.RootElement.GetProperty("errors").EnumerateArray().Select(error => error.GetString()),
-            error => error is not null && error.Contains("DataDirectory", StringComparison.Ordinal));
+        Assert.Contains("DataDir", result.StandardError);
+        Assert.DoesNotContain(" at ", result.StandardError);
+        using var status = ReadStatus(Path.Combine(app.OutputDirectory, "data", "health.json"));
+        Assert.Equal("unready", status.RootElement.GetProperty("status").GetString());
+        Assert.False(status.RootElement.TryGetProperty("code", out _));
+        Assert.Contains("DataDir", status.RootElement.GetProperty("reasons")[0].GetString());
     }
 
     [Fact]
     public async Task InvalidConfigurationWithoutHealthExitsWithCodeAndFieldMessage()
     {
         using var app = AppProcess.Create();
-        File.WriteAllText(Path.Combine(app.OutputDirectory, "appsettings.json"), "{\"DataDirectory\":\"\"}");
+        WriteConfig(app, "{\"DataDir\":\"\"}");
 
         var result = await app.RunAsync();
 
-        Assert.Equal(1, result.ExitCode);
+        Assert.Equal(4, result.ExitCode);
         Assert.Contains("C9-CONFIG-006", result.StandardError);
-        Assert.Contains("DataDirectory", result.StandardError);
-        Assert.DoesNotContain(" at C9CommsClock.", result.StandardError);
+        Assert.Contains("DataDir", result.StandardError);
+        Assert.DoesNotContain(" at ", result.StandardError);
     }
 
     [Fact]
     public async Task MalformedJsonExitsAsConfigurationErrorWithoutStackTrace()
     {
         using var app = AppProcess.Create();
-        File.WriteAllText(Path.Combine(app.OutputDirectory, "appsettings.json"), "{");
+        WriteConfig(app, "{");
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(1, result.ExitCode);
-        Assert.Contains("C9-CONFIG-006", result.StandardError);
-        Assert.DoesNotContain(" at C9CommsClock.", result.StandardError);
-        using var status = ReadStatus(Path.Combine(app.OutputDirectory, "data", "status.json"));
-        Assert.Equal("C9-CONFIG-006", status.RootElement.GetProperty("code").GetString());
+        Assert.Equal(4, result.ExitCode);
+        Assert.Contains("C9-CONFIG-001", result.StandardError);
+        Assert.DoesNotContain(" at ", result.StandardError);
     }
 
     [Fact]
-    public async Task ConfigurationPrecedenceIsDefaultThenFileThenPrefixedEnvironmentThenCommandLine()
+    public async Task ConfigurationFileOverridesDefault()
     {
         using var app = AppProcess.Create();
-        File.Delete(Path.Combine(app.OutputDirectory, "appsettings.json"));
-
-        var defaults = await app.RunAsync(["--health"]);
-        Assert.Equal(0, defaults.ExitCode);
-        Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "data", "status.json")));
-
-        File.WriteAllText(Path.Combine(app.OutputDirectory, "appsettings.json"), "{\"DataDirectory\":\"file-data\"}");
+        WriteConfig(app, "{\"DataDir\":\"file-data\"}");
+        CopyDataDirectory(app, "file-data");
         var file = await app.RunAsync(["--health"]);
         Assert.Equal(0, file.ExitCode);
-        Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "file-data", "status.json")));
+        Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "file-data", "health.json")));
+    }
 
+    [Fact]
+    public async Task ConfigurationEnvironmentOverridesFileAndUnprefixedValueIsIgnored()
+    {
+        using var app = AppProcess.Create();
+        WriteConfig(app, "{\"DataDir\":\"file-data\"}");
         var environment = new Dictionary<string, string>
         {
-            ["C9_DataDirectory"] = "environment-data"
+            ["C9_DATA_DIR"] = "environment-data",
+            ["DATA_DIR"] = "unprefixed-data"
         };
-        var environmentResult = await app.RunAsync(["--health"], environment);
-        Assert.Equal(0, environmentResult.ExitCode);
-        Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "environment-data", "status.json")));
+        CopyDataDirectory(app, "environment-data");
 
-        environment["DataDirectory"] = "unprefixed-data";
-        var commandLine = await app.RunAsync(["--health", "--DataDirectory", "command-line-data"], environment);
-        Assert.Equal(0, commandLine.ExitCode);
-        Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "command-line-data", "status.json")));
+        var environmentResult = await app.RunAsync(["--health"], environment);
+
+        Assert.True(
+            environmentResult.ExitCode == 0,
+            $"Expected environment override health exit 0, but received {environmentResult.ExitCode}. stdout: {environmentResult.StandardOutput} stderr: {environmentResult.StandardError}");
+        Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "environment-data", "health.json")));
         Assert.False(Directory.Exists(Path.Combine(app.OutputDirectory, "unprefixed-data")));
+    }
+
+    [Fact]
+    public async Task ConfigurationCommandLineOverridesEnvironment()
+    {
+        using var app = AppProcess.Create();
+        WriteConfig(app, "{\"DataDir\":\"file-data\"}");
+        CopyDataDirectory(app, "command-line-data");
+        var environment = new Dictionary<string, string> { ["C9_DATA_DIR"] = "environment-data" };
+        var commandLine = await app.RunAsync(["--health", "--data-dir", "command-line-data"], environment);
+
+        Assert.Equal(0, commandLine.ExitCode);
+        Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "command-line-data", "health.json")));
+    }
+
+    [Fact]
+    public async Task ConfigPathEnvironmentVariableSelectsTheBootstrapFile()
+    {
+        using var app = AppProcess.Create();
+        var alternatePath = Path.Combine(app.OutputDirectory, "alternate.json");
+        File.WriteAllText(alternatePath, "{\"DataDir\":\"alternate-data\"}");
+        CopyDataDirectory(app, "alternate-data");
+
+        var result = await app.RunAsync(
+            ["--health"],
+            new Dictionary<string, string> { ["C9_CONFIG_PATH"] = alternatePath });
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "alternate-data", "health.json")));
     }
 
     [Fact]
@@ -114,10 +159,9 @@ public sealed class HostConfigurationTests
         var result = await app.RunAsync(["--health"]);
 
         Assert.Equal(0, result.ExitCode);
-        Assert.Contains("WARN", result.StandardOutput, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("config", result.StandardOutput, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("app.yaml", result.StandardOutput, StringComparison.OrdinalIgnoreCase);
-        Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "data", "status.json")));
+        Assert.Contains("\"event\":\"CONFIG_IGNORED\"", result.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains("\"level\":\"Warning\"", result.StandardOutput, StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "data", "health.json")));
         Assert.False(Directory.Exists(Path.Combine(app.OutputDirectory, "yaml-data")));
     }
 
@@ -136,19 +180,19 @@ public sealed class HostConfigurationTests
     public async Task ValidateOnStartRejectsInvalidConfigurationWithoutResolvingOptions()
     {
         using var app = AppProcess.Create();
-        File.WriteAllText(Path.Combine(app.OutputDirectory, "appsettings.json"), "{\"DataDirectory\":\" \"}");
-        var originalDataDirectory = Environment.GetEnvironmentVariable("C9_DataDirectory");
-        Environment.SetEnvironmentVariable("C9_DataDirectory", null);
+        WriteConfig(app, "{\"DataDir\":\" \"}");
+        var originalDataDirectory = Environment.GetEnvironmentVariable("C9_DATA_DIR");
+        Environment.SetEnvironmentVariable("C9_DATA_DIR", null);
 
         try
         {
             using var host = Program.CreateHostBuilder([], app.OutputDirectory).Build();
             var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
-            Assert.Contains("DataDirectory", string.Join("; ", exception.Failures));
+            Assert.Contains("DataDir", string.Join("; ", exception.Failures));
         }
         finally
         {
-            Environment.SetEnvironmentVariable("C9_DataDirectory", originalDataDirectory);
+            Environment.SetEnvironmentVariable("C9_DATA_DIR", originalDataDirectory);
         }
     }
 
@@ -156,9 +200,9 @@ public sealed class HostConfigurationTests
     public async Task ValidateOnStartAllowsValidConfiguration()
     {
         using var app = AppProcess.Create();
-        File.WriteAllText(Path.Combine(app.OutputDirectory, "appsettings.json"), "{\"DataDirectory\":\"valid-data\"}");
-        var originalDataDirectory = Environment.GetEnvironmentVariable("C9_DataDirectory");
-        Environment.SetEnvironmentVariable("C9_DataDirectory", null);
+        WriteConfig(app, "{\"DataDir\":\"valid-data\"}");
+        var originalDataDirectory = Environment.GetEnvironmentVariable("C9_DATA_DIR");
+        Environment.SetEnvironmentVariable("C9_DATA_DIR", null);
 
         try
         {
@@ -168,13 +212,47 @@ public sealed class HostConfigurationTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("C9_DataDirectory", originalDataDirectory);
+            Environment.SetEnvironmentVariable("C9_DATA_DIR", originalDataDirectory);
         }
     }
 
     private static JsonDocument ReadStatus(string path)
     {
         return JsonDocument.Parse(File.ReadAllText(path));
+    }
+
+    private static void WriteConfig(AppProcess app, string json)
+    {
+        var configPath = Path.Combine(app.OutputDirectory, "src", "appsettings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
+        File.WriteAllText(configPath, json);
+    }
+
+    private static void CopyDataDirectory(AppProcess app, string destinationName)
+    {
+        var sourceDirectory = Path.Combine(app.OutputDirectory, "data");
+        var destinationDirectory = Path.Combine(app.OutputDirectory, destinationName);
+        foreach (var file in Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.AllDirectories))
+        {
+            var relativePath = Path.GetRelativePath(sourceDirectory, file);
+            var destinationPath = Path.Combine(destinationDirectory, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+            File.Copy(file, destinationPath);
+        }
+    }
+
+    private static void AssertLogLines(string content)
+    {
+        var requiredFields = new[] { "ts", "level", "event", "session_id", "state", "code_version" };
+        var lines = content.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.NotEmpty(lines);
+        foreach (var line in lines)
+        {
+            using var logEvent = JsonDocument.Parse(line);
+            var actualFields = logEvent.RootElement.EnumerateObject().Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
+            Assert.All(requiredFields, field => Assert.Contains(field, actualFields));
+            Assert.Matches("^[0-9a-f]{40}$", logEvent.RootElement.GetProperty("code_version").GetString() ?? string.Empty);
+        }
     }
 
     private static void AssertUtcTimestamp(string? value)
