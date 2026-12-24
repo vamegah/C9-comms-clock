@@ -1,0 +1,81 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="C9CommsClock.UI.MainWindow"
+        Title="C9 CommsClock"
+        Width="960"
+        Height="720"
+        MinWidth="720"
+        MinHeight="560"
+        KeyDown="OnKeyDown"
+        PointerPressed="OnPointerPressed"
+        PointerReleased="OnPointerReleased"
+        PointerMoved="OnPointerMoved"
+        PointerWheelChanged="OnPointerWheelChanged"
+        Closing="OnClosing">
+  <ScrollViewer>
+    <StackPanel Margin="32" Spacing="20">
+      <TextBlock Text="C9 CommsClock" FontSize="30" FontWeight="Bold" />
+      <TextBlock Text="{Binding DatasetLabel}" FontSize="16" />
+      <TextBlock Text="{Binding ModelUnavailableMessage}" IsVisible="{Binding IsModelUnavailable}" />
+      <Border Padding="20" CornerRadius="8" BorderThickness="1">
+        <StackPanel Spacing="12">
+          <TextBlock Text="{Binding CurrentFixture.Id}" FontSize="22" FontWeight="SemiBold" />
+          <WrapPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Text="Minute" />
+              <TextBlock Text="{Binding CurrentFixture.Minute}" FontSize="20" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Text="Gold difference" />
+              <TextBlock Text="{Binding CurrentFixture.GoldDiff}" FontSize="20" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Text="Objectives US / THEM" />
+              <TextBlock Text="{Binding ObjectivesDisplay}" FontSize="20" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Text="Alive US / THEM" />
+              <TextBlock Text="{Binding AliveDisplay}" FontSize="20" />
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Text="Map zone" />
+              <TextBlock Text="{Binding CurrentFixture.MapZone}" FontSize="20" />
+            </StackPanel>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+      <Button Content="START ROUND"
+              Command="{Binding StartRoundCommand}"
+              IsVisible="{Binding IsIdle}"
+              IsEnabled="{Binding CanStartRound}"
+              MinHeight="56"
+              FontSize="18" />
+      <TextBlock Text="SHOW STATE" IsVisible="{Binding IsShowState}" FontSize="22" />
+      <ItemsControl x:Name="CallOptionsList"
+                    ItemsSource="{Binding CallOptions}"
+                    IsVisible="{Binding IsDecision}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Button Content="{Binding Id}"
+                    Command="{Binding Command}"
+                    CommandParameter="{Binding Id}"
+                    MinHeight="56"
+                    Margin="0,4" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <StackPanel IsVisible="{Binding IsReveal}" Spacing="12">
+        <TextBlock Text="REVEAL" FontSize="22" FontWeight="Bold" />
+        <TextBlock Text="{Binding SelectedCallId}" />
+        <TextBlock Text="{Binding ResultMessage}" FontSize="20" />
+        <TextBlock x:Name="RevealDisclaimerText" Text="{Binding RevealDisclaimer}" FontSize="19" />
+      </StackPanel>
+      <TextBlock Text="{Binding ResetPrompt}"
+                 IsVisible="{Binding IsResetConfirmationPending}"
+                 FontSize="18" />
+      <TextBlock Text="Kiosk exit: Ctrl+Alt+Shift+Q"
+                 IsVisible="{Binding IsKiosk}"
+                 FontSize="14" />
+    </StackPanel>
+  </ScrollViewer>
+</Window>

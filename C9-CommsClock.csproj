@@ -10,7 +10,28 @@
   <ItemGroup>
     <Compile Remove="tests/**/*.cs" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
-    <Content Include="src\appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="8.0.2" />
+    <PackageReference Include="Serilog" Version="4.0.2" />
+    <PackageReference Include="Serilog.Extensions.Hosting" Version="8.0.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
+    <PackageReference Include="Serilog.Formatting.Compact" Version="3.0.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.34" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
+    <PackageReference Include="Avalonia" Version="11.1.5" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.1.5" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.1.5" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
+    <Content Include="src\appsettings.json" Link="src\appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="data\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="locales\en.json" CopyToOutputDirectory="PreserveNewest" />
     <None Remove="src\appsettings.json" />
+    <None Remove="data\**\*.json" />
+    <None Remove="locales\en.json" />
   </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="src\Data\Migrations\*.sql" />
+  </ItemGroup>
+
 </Project>

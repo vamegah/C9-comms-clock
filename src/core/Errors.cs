@@ -28,6 +28,24 @@ public sealed class DataIntegrityError : CommsClockError
     }
 }
 
+public sealed class InvalidTransitionError : CommsClockError
+{
+    public const string ErrorCode = "C9-STATE-001";
+
+    public InvalidTransitionError(string currentState, string requestedState)
+        : base($"Transition from {currentState} to {requestedState} is not allowed.")
+    {
+        CurrentState = currentState;
+        RequestedState = requestedState;
+    }
+
+    public string Code => ErrorCode;
+
+    public string CurrentState { get; }
+
+    public string RequestedState { get; }
+}
+
 public sealed class InsufficientDataError : CommsClockError
 {
     public InsufficientDataError(string message, Exception? innerException = null)

@@ -1,0 +1,38 @@
+[
+  {
+    "id": "CALL_FORCE_OBJECTIVE",
+    "gold_swing": 1.0,
+    "objective_swing": 1.0,
+    "risk": 1.4,
+    "source": "design",
+    "rationale": "High reward objective contest; elevated risk reflects forced fight with enemy tempo.",
+    "synthetic": true
+  },
+  {
+    "id": "CALL_TRADE_SIDE",
+    "gold_swing": 0.6,
+    "objective_swing": 0.8,
+    "risk": 0.7,
+    "source": "design",
+    "rationale": "Lower-variance cross-map trade; moderate objective yield, low confrontation risk.",
+    "synthetic": true
+  },
+  {
+    "id": "CALL_RESET_SCALE",
+    "gold_swing": 0.2,
+    "objective_swing": 0.3,
+    "risk": 0.4,
+    "source": "design",
+    "rationale": "Low immediate yield, lowest risk; preserves resources for next objective window.",
+    "synthetic": true
+  },
+  {
+    "id": "CALL_BAIT_AND_COLLAPSE",
+    "gold_swing": 1.2,
+    "objective_swing": 1.1,
+    "risk": 1.9,
+    "source": "design",
+    "rationale": "Highest upside on a converted bait; highest risk if the bait is not taken.",
+    "synthetic": true
+  }
+]
