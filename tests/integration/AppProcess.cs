@@ -17,6 +17,13 @@ internal sealed class AppProcess : IDisposable
 
     private string ApplicationPath { get; }
 
+    public static void AssertExitCode(ProcessResult result, int expected, string scenario)
+    {
+        Xunit.Assert.True(
+            result.ExitCode == expected,
+            $"{scenario}: expected exit {expected}, received {result.ExitCode}. stdout: {result.StandardOutput} stderr: {result.StandardError}");
+    }
+
     public static AppProcess Create()
     {
         var sourceDirectory = Path.GetDirectoryName(typeof(Program).Assembly.Location)
@@ -32,7 +39,42 @@ internal sealed class AppProcess : IDisposable
             File.Copy(file, destinationPath);
         }
 
+        ClearRuntimeData(outputDirectory);
         return new AppProcess(outputDirectory);
+    }
+
+    private static void ClearRuntimeData(string outputDirectory)
+    {
+        var dataDirectory = Path.Combine(outputDirectory, "data");
+        if (!Directory.Exists(dataDirectory))
+        {
+            return;
+        }
+
+        foreach (var fileName in new[] { "health.json", "status.json", "session.lock", "session.json" })
+        {
+            var filePath = Path.Combine(dataDirectory, fileName);
+            if (File.Exists(filePath))
+            {
+                File.Delete(filePath);
+            }
+        }
+
+        foreach (var databaseFile in Directory.EnumerateFiles(dataDirectory, "commsclock.db*", SearchOption.TopDirectoryOnly))
+        {
+            File.Delete(databaseFile);
+        }
+
+        foreach (var recoveredFile in Directory.EnumerateFiles(dataDirectory, "session.recovered.*.json", SearchOption.TopDirectoryOnly))
+        {
+            File.Delete(recoveredFile);
+        }
+
+        var logDirectory = Path.Combine(dataDirectory, "logs");
+        if (Directory.Exists(logDirectory))
+        {
+            Directory.Delete(logDirectory, recursive: true);
+        }
     }
 
     public async Task<ProcessResult> RunAsync(
@@ -90,18 +132,36 @@ internal sealed class AppProcess : IDisposable
 
     public void Dispose()
     {
-        foreach (var file in Directory.EnumerateFiles(_outputDirectory, "*", SearchOption.AllDirectories))
+        if (!Directory.Exists(_outputDirectory))
         {
-            File.SetAttributes(file, FileAttributes.Normal);
+            return;
         }
 
-        foreach (var directory in Directory.EnumerateDirectories(_outputDirectory, "*", SearchOption.AllDirectories)
-                     .OrderByDescending(path => path.Length))
+        for (var attempt = 0; ; attempt++)
         {
-            File.SetAttributes(directory, FileAttributes.Normal);
-        }
+            try
+            {
+                foreach (var file in Directory.EnumerateFiles(_outputDirectory, "*", SearchOption.AllDirectories))
+                {
+                    File.SetAttributes(file, FileAttributes.Normal);
+                }
 
-        Directory.Delete(OutputDirectory, recursive: true);
+                foreach (var directory in Directory.EnumerateDirectories(_outputDirectory, "*", SearchOption.AllDirectories)
+                             .OrderByDescending(path => path.Length))
+                {
+                    File.SetAttributes(directory, FileAttributes.Normal);
+                }
+
+                Directory.Delete(OutputDirectory, recursive: true);
+                return;
+            }
+            catch (Exception exception) when (
+                attempt < 5
+                && exception is (IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(TimeSpan.FromMilliseconds(Math.Min(250 * (1 << attempt), 2000)));
+            }
+        }
     }
 }
 

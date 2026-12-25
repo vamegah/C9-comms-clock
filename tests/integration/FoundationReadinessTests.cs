@@ -19,7 +19,7 @@ public sealed class FoundationReadinessTests
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(5, result.ExitCode);
+        AppProcess.AssertExitCode(result, 5, nameof(HealthRejectsCorruptFixtureChecksum));
         Assert.Contains("C9-DATA-001", result.StandardError);
         using var health = ReadHealth(app);
         Assert.Equal("unready", health.RootElement.GetProperty("status").GetString());
@@ -34,7 +34,7 @@ public sealed class FoundationReadinessTests
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(0, result.ExitCode);
+        AppProcess.AssertExitCode(result, 0, nameof(HealthDegradesWhenModelFileIsAbsent));
         using var health = ReadHealth(app);
         Assert.Equal("degraded", health.RootElement.GetProperty("status").GetString());
         Assert.Equal("not_configured", GetCheck(health, "design_params"));
@@ -50,7 +50,7 @@ public sealed class FoundationReadinessTests
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(0, result.ExitCode);
+        AppProcess.AssertExitCode(result, 0, nameof(HealthDegradesWhenParametersFileIsAbsent));
         using var health = ReadHealth(app);
         Assert.Equal("degraded", health.RootElement.GetProperty("status").GetString());
         Assert.Equal("not_configured", GetCheck(health, "design_params"));
@@ -68,9 +68,7 @@ public sealed class FoundationReadinessTests
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.True(
-            result.ExitCode == 1,
-            $"Expected C9-MODEL-002 exit 1, but received {result.ExitCode}. stdout: {result.StandardOutput} stderr: {result.StandardError}");
+        AppProcess.AssertExitCode(result, 1, nameof(HealthRejectsInvalidDesignMetadata));
         Assert.Contains("C9-MODEL-002", result.StandardError);
         using var health = ReadHealth(app);
         Assert.Equal("unready", health.RootElement.GetProperty("status").GetString());
@@ -89,7 +87,7 @@ public sealed class FoundationReadinessTests
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(1, result.ExitCode);
+        AppProcess.AssertExitCode(result, 1, nameof(HealthRejectsMissingParameterRationale));
         Assert.Contains("C9-MODEL-002", result.StandardError);
         using var health = ReadHealth(app);
         Assert.Equal("fail", GetCheck(health, "design_params"));
@@ -107,7 +105,7 @@ public sealed class FoundationReadinessTests
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(1, result.ExitCode);
+        AppProcess.AssertExitCode(result, 1, nameof(HealthReportsMissingBaselineWithDedicatedCode));
         Assert.Contains("C9-DATA-004", result.StandardError);
         using var health = ReadHealth(app);
         Assert.Equal("fail", GetCheck(health, "baselines"));
@@ -125,7 +123,7 @@ public sealed class FoundationReadinessTests
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(5, result.ExitCode);
+        AppProcess.AssertExitCode(result, 5, nameof(HealthRejectsSchemaMismatchAfterChecksumVerification));
         Assert.Contains("C9-DATA-002", result.StandardError);
         using var health = ReadHealth(app);
         Assert.Equal("fail", GetCheck(health, "dataset_schema"));
@@ -143,7 +141,7 @@ public sealed class FoundationReadinessTests
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(5, result.ExitCode);
+        AppProcess.AssertExitCode(result, 5, nameof(HealthRejectsSchemaFieldsWithIncorrectTypes));
         Assert.Contains("C9-DATA-002", result.StandardError);
         using var health = ReadHealth(app);
         Assert.Equal("fail", GetCheck(health, "dataset_schema"));
@@ -157,7 +155,7 @@ public sealed class FoundationReadinessTests
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(5, result.ExitCode);
+        AppProcess.AssertExitCode(result, 5, nameof(HealthReportsMissingManifestWithDedicatedCode));
         Assert.Contains("C9-DATA-003", result.StandardError);
         using var health = ReadHealth(app);
         Assert.Equal("fail", GetCheck(health, "dataset_manifest"));
@@ -167,8 +165,10 @@ public sealed class FoundationReadinessTests
     public async Task HealthAppliesMigrationsIdempotentlyAndAppendsDatasetAudit()
     {
         using var app = AppProcess.Create();
-        Assert.Equal(0, (await app.RunAsync(["--health"])).ExitCode);
-        Assert.Equal(0, (await app.RunAsync(["--health"])).ExitCode);
+        var firstRun = await app.RunAsync(["--health"]);
+        AppProcess.AssertExitCode(firstRun, 0, "First idempotent migration health run");
+        var secondRun = await app.RunAsync(["--health"]);
+        AppProcess.AssertExitCode(secondRun, 0, "Second idempotent migration health run");
 
         var databasePath = Path.Combine(app.OutputDirectory, "data", "commsclock.db");
         await using var connection = new SqliteConnection($"Data Source={databasePath};Mode=ReadOnly;Pooling=False");
@@ -229,7 +229,7 @@ public sealed class FoundationReadinessTests
 
         var result = await app.RunAsync(["--offline", "--smoke"]);
 
-        Assert.Equal(0, result.ExitCode);
+        AppProcess.AssertExitCode(result, 0, nameof(SmokeRunsOfflineWithoutFixtureFiles));
         Assert.Contains("SMOKE_COMPLETE", result.StandardOutput, StringComparison.Ordinal);
     }
 

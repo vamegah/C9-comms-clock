@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Text.Json;
 using Avalonia;
+using C9CommsClock.Adapter;
 using C9CommsClock.Configuration;
 using C9CommsClock.Data;
 using C9CommsClock.Service;
@@ -25,6 +26,10 @@ public static class Program
         DatasetLoadResult? dataset = null;
         SessionLease? sessionLease = null;
         PlayerViewModel? playerViewModel = null;
+        CrowdViewModel? crowdViewModel = null;
+        PlayerCrowdCoordinator? crowdCoordinator = null;
+        var hostStarted = false;
+        var ioOperation = "command_line";
         var codeVersion = CodeVersion.Current;
         var dataDirectory = ResolveDataDirectory("data", AppContext.BaseDirectory);
 
@@ -32,17 +37,41 @@ public static class Program
         {
             var commandLine = ParseArguments(args);
             var hostBuilder = CreateHostBuilder(args, AppContext.BaseDirectory);
+            ioOperation = "host_build";
             host = hostBuilder.Build();
             logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(Program));
             WarnIfLegacyYamlExists(logger, AppContext.BaseDirectory);
+            ioOperation = "host_start";
             await host.StartAsync();
+            hostStarted = true;
 
             options = host.Services.GetRequiredService<IOptions<AppOptions>>().Value;
             dataDirectory = ResolveDataDirectory(options.DataDir, AppContext.BaseDirectory);
+
+            if (commandLine.Crowd)
+            {
+                var crowdStrings = EnglishStrings.Load(Path.Combine(AppContext.BaseDirectory, "locales", "en.json"));
+                var crowdClient = new NamedPipeCrowdClient(
+                    options.IpcEndpoint,
+                    host.Services.GetRequiredService<ILogger<NamedPipeCrowdClient>>());
+                crowdViewModel = new CrowdViewModel(crowdClient, crowdStrings);
+                await crowdViewModel.StartAsync(host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
+                var crowdExitCode = AppBuilder.Configure(() => new App(crowdViewModel))
+                    .UsePlatformDetect()
+                    .LogToTrace()
+                    .StartWithClassicDesktopLifetime([]);
+                await crowdViewModel.StopAsync();
+                crowdViewModel = null;
+                await host.StopAsync();
+                return crowdExitCode;
+            }
+
+            ioOperation = "session_recovery";
             sessionLease = host.Services.GetRequiredService<SessionRecovery>().Acquire(dataDirectory);
 
             if (commandLine.Smoke)
             {
+                ioOperation = "smoke";
                 await RunSmokeAsync(logger, host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
                 await host.StopAsync();
                 return 0;
@@ -51,13 +80,16 @@ public static class Program
             health = new HealthReportBuilder();
 
             var migrationRunner = host.Services.GetRequiredService<MigrationRunner>();
+            ioOperation = "sqlite_migrations";
             await migrationRunner.RunAsync(dataDirectory, host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
             health.SetCheck("sqlite_migrations", "pass");
 
             var datasetLoader = host.Services.GetRequiredService<DatasetLoader>();
+            ioOperation = "dataset_load";
             dataset = datasetLoader.Load(dataDirectory, health.SetCheck);
 
             var auditWriter = host.Services.GetRequiredService<AuditWriter>();
+            ioOperation = "dataset_load_audit";
             await auditWriter.AppendDatasetLoadAsync(
                 dataDirectory,
                 dataset.DatasetId,
@@ -73,19 +105,35 @@ public static class Program
 
             if (healthRequested)
             {
+                ioOperation = "health_status_write";
                 await WriteHealthAsync(dataDirectory, health.Build(options, codeVersion, dataset));
                 await host.StopAsync();
                 return health.Build(options, codeVersion, dataset).Status == "unready" ? 1 : 0;
             }
 
             var strings = EnglishStrings.Load(Path.Combine(AppContext.BaseDirectory, "locales", "en.json"));
-            var uiViewModel = ActivatorUtilities.CreateInstance<PlayerViewModel>(host.Services, dataset, options, strings);
-            playerViewModel = uiViewModel;
-            var uiExitCode = AppBuilder.Configure(() => new App(uiViewModel))
+            ioOperation = "player_ui_start";
+            crowdCoordinator = new PlayerCrowdCoordinator(
+                new NamedPipePlayerServer(
+                    options.IpcEndpoint,
+                    host.Services.GetRequiredService<ILogger<NamedPipePlayerServer>>()),
+                host.Services.GetRequiredService<ILogger<PlayerCrowdCoordinator>>(),
+                dataset.DatasetId,
+                dataset.RowCount,
+                dataset.Synthetic);
+            playerViewModel = new PlayerViewModel(
+                dataset,
+                options,
+                strings,
+                host.Services.GetRequiredService<RoundController>(),
+                host.Services.GetRequiredService<IRoundTimer>(),
+                crowdCoordinator);
+            await crowdCoordinator.StartAsync(host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
+            var uiExitCode = AppBuilder.Configure(() => new App(playerViewModel))
                 .UsePlatformDetect()
                 .LogToTrace()
                 .StartWithClassicDesktopLifetime([]);
-            await uiViewModel.StopAsync();
+            await playerViewModel.StopAsync();
             playerViewModel = null;
             await host.StopAsync();
             return uiExitCode;
@@ -100,7 +148,7 @@ public static class Program
             var message = string.Join("; ", exception.Failures);
             return await HandleConfigurationFailureAsync(healthRequested, "C9-CONFIG-006", message, logger, options, health, dataset, codeVersion);
         }
-        catch (Exception exception) when (IsConfigurationFileException(exception))
+        catch (Exception exception) when (!hostStarted && IsConfigurationFileException(exception))
         {
             var message = exception is JsonException or FormatException
                 ? "ConfigPath: JSON configuration could not be loaded."
@@ -131,8 +179,12 @@ public static class Program
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            logger?.LogError("{event} {Message}", "C9-IO-001", "A required file operation failed.");
-            Console.Error.WriteLine("C9-IO-001 A required file operation failed.");
+            var diagnostic = $"{ioOperation} {exception.GetType().Name} HRESULT=0x{exception.HResult:X8}";
+            logger?.LogError(
+                "{event} {state}",
+                "C9-IO-001",
+                diagnostic);
+            Console.Error.WriteLine($"C9-IO-001 A required file operation failed ({diagnostic}).");
             if (healthRequested)
             {
                 health ??= new HealthReportBuilder();
@@ -154,6 +206,16 @@ public static class Program
             if (playerViewModel is not null)
             {
                 await playerViewModel.StopAsync();
+            }
+
+            if (crowdViewModel is not null)
+            {
+                await crowdViewModel.StopAsync();
+            }
+
+            if (crowdCoordinator is not null)
+            {
+                await crowdCoordinator.DisposeAsync();
             }
 
             sessionLease?.Dispose();
@@ -239,6 +301,7 @@ public static class Program
         var settings = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var health = false;
         var smoke = false;
+        var crowd = false;
 
         for (var index = 0; index < args.Length; index++)
         {
@@ -255,6 +318,12 @@ public static class Program
                 continue;
             }
 
+            if (string.Equals(argument, "--crowd", StringComparison.OrdinalIgnoreCase))
+            {
+                crowd = true;
+                continue;
+            }
+
             if (string.Equals(argument, "--offline", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
@@ -262,7 +331,7 @@ public static class Program
 
             if (!argument.StartsWith("--", StringComparison.Ordinal))
             {
-                throw new CommandLineException("Usage: C9-CommsClock [--health] [--smoke] [--offline] [--config-path PATH] [--data-dir PATH] [--log-level LEVEL] [--kiosk [BOOL]] [--ipc-endpoint VALUE] [--session-idle-sec SECONDS]");
+                throw new CommandLineException("Usage: C9-CommsClock [--health] [--smoke] [--crowd] [--offline] [--config-path PATH] [--data-dir PATH] [--log-level LEVEL] [--kiosk [BOOL]] [--ipc-endpoint VALUE] [--session-idle-sec SECONDS]");
             }
 
             var switchValue = argument[2..];
@@ -310,7 +379,12 @@ public static class Program
             settings[optionName] = value;
         }
 
-        return new CommandLineOptions(settings, health, smoke);
+        if (crowd && (health || smoke))
+        {
+            throw new CommandLineException("Usage error: '--crowd' cannot be combined with '--health' or '--smoke'.");
+        }
+
+        return new CommandLineOptions(settings, health, smoke, crowd);
     }
 
     private static string ResolveConfigPath(string configPath, string baseDirectory)
@@ -403,7 +477,8 @@ public static class Program
     private sealed record CommandLineOptions(
         Dictionary<string, string?> Settings,
         bool Health,
-        bool Smoke);
+        bool Smoke,
+        bool Crowd);
 
     private sealed class CommandLineException(string message) : Exception(message);
 }

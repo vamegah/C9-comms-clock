@@ -16,7 +16,7 @@ public sealed class HostConfigurationTests
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(0, result.ExitCode);
+        AppProcess.AssertExitCode(result, 0, nameof(HealthWritesValidStatusFileAndExitsSuccessfully));
         using var status = ReadStatus(Path.Combine(app.OutputDirectory, "data", "health.json"));
         Assert.Equal("ready", status.RootElement.GetProperty("status").GetString());
         Assert.Matches("^[0-9a-f]{40}$", status.RootElement.GetProperty("code_version").GetString() ?? string.Empty);
@@ -50,7 +50,7 @@ public sealed class HostConfigurationTests
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(4, result.ExitCode);
+        AppProcess.AssertExitCode(result, 4, nameof(InvalidConfigurationExitsWithStableCodeAndWritesErrorStatus));
         Assert.Contains("C9-CONFIG-006", result.StandardError);
         Assert.Contains("DataDir", result.StandardError);
         Assert.DoesNotContain(" at ", result.StandardError);
@@ -68,7 +68,7 @@ public sealed class HostConfigurationTests
 
         var result = await app.RunAsync();
 
-        Assert.Equal(4, result.ExitCode);
+        AppProcess.AssertExitCode(result, 4, nameof(InvalidConfigurationWithoutHealthExitsWithCodeAndFieldMessage));
         Assert.Contains("C9-CONFIG-006", result.StandardError);
         Assert.Contains("DataDir", result.StandardError);
         Assert.DoesNotContain(" at ", result.StandardError);
@@ -82,7 +82,7 @@ public sealed class HostConfigurationTests
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(4, result.ExitCode);
+        AppProcess.AssertExitCode(result, 4, nameof(MalformedJsonExitsAsConfigurationErrorWithoutStackTrace));
         Assert.Contains("C9-CONFIG-001", result.StandardError);
         Assert.DoesNotContain(" at ", result.StandardError);
     }
@@ -94,7 +94,7 @@ public sealed class HostConfigurationTests
         WriteConfig(app, "{\"DataDir\":\"file-data\"}");
         CopyDataDirectory(app, "file-data");
         var file = await app.RunAsync(["--health"]);
-        Assert.Equal(0, file.ExitCode);
+        AppProcess.AssertExitCode(file, 0, nameof(ConfigurationFileOverridesDefault));
         Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "file-data", "health.json")));
     }
 
@@ -112,9 +112,7 @@ public sealed class HostConfigurationTests
 
         var environmentResult = await app.RunAsync(["--health"], environment);
 
-        Assert.True(
-            environmentResult.ExitCode == 0,
-            $"Expected environment override health exit 0, but received {environmentResult.ExitCode}. stdout: {environmentResult.StandardOutput} stderr: {environmentResult.StandardError}");
+        AppProcess.AssertExitCode(environmentResult, 0, nameof(ConfigurationEnvironmentOverridesFileAndUnprefixedValueIsIgnored));
         Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "environment-data", "health.json")));
         Assert.False(Directory.Exists(Path.Combine(app.OutputDirectory, "unprefixed-data")));
     }
@@ -128,7 +126,7 @@ public sealed class HostConfigurationTests
         var environment = new Dictionary<string, string> { ["C9_DATA_DIR"] = "environment-data" };
         var commandLine = await app.RunAsync(["--health", "--data-dir", "command-line-data"], environment);
 
-        Assert.Equal(0, commandLine.ExitCode);
+        AppProcess.AssertExitCode(commandLine, 0, nameof(ConfigurationCommandLineOverridesEnvironment));
         Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "command-line-data", "health.json")));
     }
 
@@ -144,7 +142,7 @@ public sealed class HostConfigurationTests
             ["--health"],
             new Dictionary<string, string> { ["C9_CONFIG_PATH"] = alternatePath });
 
-        Assert.Equal(0, result.ExitCode);
+        AppProcess.AssertExitCode(result, 0, nameof(ConfigPathEnvironmentVariableSelectsTheBootstrapFile));
         Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "alternate-data", "health.json")));
     }
 
@@ -158,7 +156,7 @@ public sealed class HostConfigurationTests
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(0, result.ExitCode);
+        AppProcess.AssertExitCode(result, 0, nameof(StrayYamlIsWarnedAboutAndNeverApplied));
         Assert.Contains("\"event\":\"CONFIG_IGNORED\"", result.StandardOutput, StringComparison.Ordinal);
         Assert.Contains("\"level\":\"Warning\"", result.StandardOutput, StringComparison.Ordinal);
         Assert.True(File.Exists(Path.Combine(app.OutputDirectory, "data", "health.json")));
@@ -172,7 +170,7 @@ public sealed class HostConfigurationTests
 
         var result = await app.RunAsync(["--health"]);
 
-        Assert.Equal(0, result.ExitCode);
+        AppProcess.AssertExitCode(result, 0, nameof(MissingLegacyYamlDoesNotWarn));
         Assert.DoesNotContain("app.yaml", result.StandardOutput, StringComparison.OrdinalIgnoreCase);
     }
 

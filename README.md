@@ -11,6 +11,16 @@ C# / .NET 8, Avalonia + MVVM, JSON files + SQLite; xUnit, FsCheck, Avalonia.Head
 ## IDE
 Rider
 
+## Two-screen local run
+Launch the player display and crowd display in separate terminals as separate processes on the same machine and OS user:
+
+```text
+dotnet run --project C9-CommsClock.csproj
+dotnet run --project C9-CommsClock.csproj -- --crowd
+```
+
+Both processes use `C9_IPC_ENDPOINT` as a local named-pipe name. The crowd process reconnects if the player is not available; keys 1–4 submit votes only during the Decision phase. With no votes, the percentage display is `INSUFFICIENT DATA`.
+
 ## Requirement authority
 - `docs/requirements/00-shared-contract.md` — byte-identical v2 shared contract.
 - `docs/requirements/project-v2.md` — current project-specific v2 requirements.

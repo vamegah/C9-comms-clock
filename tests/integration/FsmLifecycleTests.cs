@@ -297,7 +297,7 @@ public sealed class FsmLifecycleTests
                 ["--smoke"],
                 new Dictionary<string, string> { ["C9_DATA_DIR"] = directory });
 
-            Assert.Equal(0, result.ExitCode);
+            AppProcess.AssertExitCode(result, 0, nameof(ApplicationStartupRecoversStaleSessionLock));
             Assert.Contains("RECOVERED", result.StandardOutput, StringComparison.Ordinal);
             Assert.Contains("C9-STATE-002", result.StandardOutput, StringComparison.Ordinal);
             Assert.Equal("{\"state\":\"Idle\"}", File.ReadAllText(Path.Combine(directory, "session.json")));

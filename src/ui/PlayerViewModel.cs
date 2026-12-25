@@ -26,6 +26,7 @@ public sealed class PlayerViewModel : ObservableObject
     private readonly EnglishStrings _strings;
     private readonly RoundController _roundController;
     private readonly IRoundTimer _timer;
+    private readonly PlayerCrowdCoordinator? _crowdCoordinator;
     private CancellationTokenSource? _roundCancellation;
     private Task? _roundTask;
     private CancellationTokenSource? _inactivityCancellation;
@@ -44,7 +45,8 @@ public sealed class PlayerViewModel : ObservableObject
         AppOptions options,
         EnglishStrings strings,
         RoundController roundController,
-        IRoundTimer timer)
+        IRoundTimer timer,
+        PlayerCrowdCoordinator? crowdCoordinator = null)
     {
         if (dataset.States.Count == 0)
         {
@@ -56,6 +58,7 @@ public sealed class PlayerViewModel : ObservableObject
         _strings = strings;
         _roundController = roundController;
         _timer = timer;
+        _crowdCoordinator = crowdCoordinator;
         _currentPhase = roundController.CurrentState;
         _currentFixture = dataset.States[0];
         DatasetLabel = dataset.Synthetic
@@ -69,6 +72,7 @@ public sealed class PlayerViewModel : ObservableObject
         ConfirmResetCommand = new AsyncRelayCommand(ConfirmResetAsync);
         PopulateCallOptions();
         _roundController.StateChanged += OnRoundStateChanged;
+        _crowdCoordinator?.UpdateRoundState(_currentFixture, _currentPhase);
     }
 
     public ObservableCollection<CallOptionItem> CallOptions { get; } = [];
@@ -146,6 +150,7 @@ public sealed class PlayerViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsDecision));
                 OnPropertyChanged(nameof(IsReveal));
                 RefreshCommands();
+                _crowdCoordinator?.UpdateRoundState(CurrentFixture, value);
             }
         }
     }
@@ -160,6 +165,7 @@ public sealed class PlayerViewModel : ObservableObject
                 OnPropertyChanged(nameof(ObjectivesDisplay));
                 OnPropertyChanged(nameof(AliveDisplay));
                 PopulateCallOptions();
+                _crowdCoordinator?.UpdateRoundState(value, CurrentPhase);
             }
         }
     }
