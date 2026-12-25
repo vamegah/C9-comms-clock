@@ -5,6 +5,8 @@ namespace C9CommsClock.UI;
 
 public sealed record EnglishStrings(
     [property: JsonPropertyName("reveal_disclaimer")] string RevealDisclaimer,
+    [property: JsonPropertyName("riot_legal_notice")] string RiotLegalNotice,
+    [property: JsonPropertyName("about_legal_heading")] string AboutLegalHeading,
     [property: JsonPropertyName("no_call_selected")] string NoCallSelected,
     [property: JsonPropertyName("model_unavailable")] string ModelUnavailable,
     [property: JsonPropertyName("crowd_title")] string CrowdTitle,
@@ -29,6 +31,8 @@ public sealed record EnglishStrings(
         var strings = JsonSerializer.Deserialize<EnglishStrings>(stream)
             ?? throw new InvalidDataException("The English UI strings file is empty.");
         if (string.IsNullOrWhiteSpace(strings.RevealDisclaimer)
+            || string.IsNullOrWhiteSpace(strings.RiotLegalNotice)
+            || string.IsNullOrWhiteSpace(strings.AboutLegalHeading)
             || string.IsNullOrWhiteSpace(strings.NoCallSelected)
             || string.IsNullOrWhiteSpace(strings.ModelUnavailable)
             || string.IsNullOrWhiteSpace(strings.CrowdTitle)

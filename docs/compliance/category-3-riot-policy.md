@@ -42,8 +42,14 @@ Until answered, do not claim exemption, Riot approval, registration, or legal ce
 
 ## Required follow-up controls
 
-- Keep the exact Riot notice readable, keyboard-accessible, screen-reader-accessible, and readily visible in the player experience; also provide it in the About/Legal area and test the exact full text.
+- Preserve the exact Riot notice in the fixed, readable player About/Legal area; the focused headless test now verifies its exact text, visibility, keyboard focusability, and screen-reader automation name.
 - Keep “Design model, not a prediction” as a separate explanatory notice where relevant.
 - Rework the game identity, scenario content, decisions, scoring, layout, and visuals as an independent concept; renaming the current League-like fields alone is insufficient. Obtain approval for the replacement scenario schema, authored scenarios, and scoring formula before generating data.
 - Maintain original/verified asset provenance and an automated prohibited-content/credits check before adding assets.
 - Re-check the official policies and resolve the registration decision before any hackathon submission or public distribution.
+
+## FR-11 implementation follow-up — 2026-12-25
+
+- Added the verbatim legal notice to `locales/en.json` and the player’s fixed About / Legal footer in `src/ui/MainWindow.axaml`, with the screen-reader name and player view-model binding.
+- `PlayerUiTests.RiotLegalNoticeIsExactReadableAccessibleAndPersistent` passed as a focused headless test, verifying exact text, 19-DIP size, keyboard focusability/tab-stop eligibility, automation name, and visibility in Idle, ShowState, Decision, and Reveal.
+- The absence finding above describes the 2026-12-24 audit snapshot. The implementation and focused test do not establish Riot approval, resolve the originality/resemblance risk, or answer the Developer Portal registration question.

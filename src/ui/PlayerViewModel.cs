@@ -65,6 +65,8 @@ public sealed class PlayerViewModel : ObservableObject
             ? $"SYNTHETIC | {dataset.DatasetId} | n={dataset.RowCount}"
             : $"{dataset.DatasetId} | n={dataset.RowCount}";
         RevealDisclaimer = strings.RevealDisclaimer;
+        RiotLegalNotice = strings.RiotLegalNotice;
+        AboutLegalHeading = strings.AboutLegalHeading;
         ModelUnavailableMessage = dataset.ModelConfigured ? string.Empty : strings.ModelUnavailable;
 
         StartRoundCommand = new AsyncRelayCommand(StartRoundAsync, () => CanStartRound);
@@ -90,6 +92,10 @@ public sealed class PlayerViewModel : ObservableObject
     public string AliveDisplay => $"{CurrentFixture.AliveUs} / {CurrentFixture.AliveThem}";
 
     public string RevealDisclaimer { get; }
+
+    public string RiotLegalNotice { get; }
+
+    public string AboutLegalHeading { get; }
 
     public string ModelUnavailableMessage { get; }
 

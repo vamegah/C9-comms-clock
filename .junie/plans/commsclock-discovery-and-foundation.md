@@ -199,3 +199,9 @@ Storage schema resolution: `docs/requirements/03-commsclock.md` §10 supplies th
 ### Owner-approved scope reconciliation
 - Keep F4 limited to the approved version-1 FR-12/13 envelope. The added product-brief player-choice, leading-crowd, and final-result/explanation displays remain outstanding; do not claim full Phase 6 compliance.
 - After reporting F4, reopen FR-11 for the exact mandatory Riot legal notice before any later phase. Stop for review before beginning that correction or F5.
+
+### ✓ Step 12: Correct FR-11 with the mandatory Riot legal notice
+- Keep the existing “Design model, not a prediction” Reveal disclaimer unchanged and separately visible.
+- Add the exact approved Riot legal text to the player’s visible About/Legal area, available throughout play, readable, keyboard-accessible, and exposed to screen readers.
+- Add a headless UI test for the exact wording, minimum readable size, and persistent visibility; update implementation status and append the FR-11 prompt/result to `docs/jetbrains-log.md` from actual test evidence.
+- Run the FR-11 UI tests, full regression suite, build, format, dependency and applicable offline gates; inspect the full diff. When green, commit, push, open a PR, wait for checks, and merge; stop before F5.

@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -158,6 +159,44 @@ public sealed class PlayerUiTests
 
         window.Close();
         await viewModel.StopAsync();
+    }
+
+    [AvaloniaFact]
+    public async Task RiotLegalNoticeIsExactReadableAccessibleAndPersistent()
+    {
+        const string expectedNotice = "C9 CommsClock isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.";
+        var (viewModel, _, controller) = CreateViewModel();
+        var window = new MainWindow { DataContext = viewModel };
+        window.Show();
+
+        try
+        {
+            var heading = window.FindControl<TextBlock>("AboutLegalHeadingText");
+            var notice = window.FindControl<TextBlock>("RiotLegalNoticeText");
+
+            Assert.NotNull(heading);
+            Assert.Equal("About / Legal", heading.Text);
+            Assert.True(heading.IsVisible);
+            Assert.NotNull(notice);
+            Assert.Equal(expectedNotice, notice.Text);
+            Assert.True(notice.FontSize >= 14 * 96d / 72d);
+            Assert.True(notice.Focusable);
+            Assert.True(notice.IsTabStop);
+            Assert.Equal(expectedNotice, AutomationProperties.GetName(notice));
+            Assert.True(notice.IsVisible);
+
+            controller.TransitionTo(RoundPhase.ShowState);
+            Assert.True(notice.IsVisible);
+            controller.TransitionTo(RoundPhase.Decision);
+            Assert.True(notice.IsVisible);
+            controller.TransitionTo(RoundPhase.Reveal);
+            Assert.True(notice.IsVisible);
+        }
+        finally
+        {
+            window.Close();
+            await viewModel.StopAsync();
+        }
     }
 
     [AvaloniaFact]
