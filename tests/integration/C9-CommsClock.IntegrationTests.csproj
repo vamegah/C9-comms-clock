@@ -23,6 +23,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\C9-CommsClock.csproj" />
+    <ProjectReference Include="IpcPeer\C9-CommsClock.IpcPeer.csproj" ReferenceOutputAssembly="false" />
+    <Compile Remove="IpcPeer\**\*.cs" />
   </ItemGroup>
 
   <ItemGroup>

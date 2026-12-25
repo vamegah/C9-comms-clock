@@ -1,0 +1,68 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:automation="clr-namespace:Avalonia.Automation;assembly=Avalonia.Controls"
+        x:Class="C9CommsClock.UI.CrowdWindow"
+        Title="{Binding Title}"
+        Width="960"
+        Height="720"
+        MinWidth="720"
+        MinHeight="560"
+        KeyDown="OnKeyDown">
+  <ScrollViewer>
+    <StackPanel Margin="32" Spacing="20">
+      <TextBlock Text="{Binding Title}" FontSize="30" FontWeight="Bold" />
+      <TextBlock Text="{Binding StatusMessage}" FontSize="18" />
+      <TextBlock Text="{Binding DatasetLabel}" FontSize="16" />
+      <TextBlock Text="{Binding CurrentFixture.Id}" FontSize="22" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding CurrentPhase}" FontSize="18" />
+      <WrapPanel>
+        <TextBlock Text="{Binding MinuteDisplay}" FontSize="20" Margin="0,0,24,8" />
+        <TextBlock Text="{Binding GoldDifferenceDisplay}" FontSize="20" Margin="0,0,24,8" />
+        <TextBlock Text="{Binding ObjectivesDisplay}" FontSize="20" Margin="0,0,24,8" />
+        <TextBlock Text="{Binding AliveDisplay}" FontSize="20" Margin="0,0,24,8" />
+        <TextBlock Text="{Binding MapZoneDisplay}" FontSize="20" Margin="0,0,24,8" />
+      </WrapPanel>
+      <Grid ColumnDefinitions="64,*,120,220">
+        <TextBlock Grid.Column="2"
+                   Text="{Binding VoteCountLabel}"
+                   HorizontalAlignment="Center"
+                   FontWeight="SemiBold" />
+        <TextBlock Grid.Column="3"
+                   Text="{Binding VotePercentageLabel}"
+                   HorizontalAlignment="Center"
+                   FontWeight="SemiBold" />
+      </Grid>
+      <ItemsControl x:Name="CrowdOptionsList" ItemsSource="{Binding CallOptions}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Grid ColumnDefinitions="64,*,120,220" Margin="0,4">
+              <Button Grid.Column="0"
+                      Content="{Binding Number}"
+                      Command="{Binding VoteCommand}"
+                      CommandParameter="{Binding CallId}"
+                      MinHeight="64"
+                      FontSize="22"
+                      automation:AutomationProperties.Name="{Binding ScreenReaderName}" />
+              <TextBlock Grid.Column="1"
+                         Text="{Binding CallId}"
+                         VerticalAlignment="Center"
+                         Margin="16,0"
+                         FontSize="18" />
+              <TextBlock Grid.Column="2"
+                         Text="{Binding Count}"
+                         VerticalAlignment="Center"
+                         HorizontalAlignment="Center"
+                         FontSize="20" />
+              <TextBlock Grid.Column="3"
+                         Text="{Binding Percentage}"
+                         VerticalAlignment="Center"
+                         HorizontalAlignment="Center"
+                         FontSize="18" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Text="{Binding VoteStatus}" FontSize="18" FontWeight="SemiBold" />
+    </StackPanel>
+  </ScrollViewer>
+</Window>

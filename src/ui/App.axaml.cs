@@ -6,7 +6,8 @@ namespace C9CommsClock.UI;
 
 public partial class App : Application
 {
-    private PlayerViewModel? _viewModel;
+    private PlayerViewModel? _playerViewModel;
+    private CrowdViewModel? _crowdViewModel;
 
     public App()
     {
@@ -14,7 +15,12 @@ public partial class App : Application
 
     public App(PlayerViewModel viewModel)
     {
-        _viewModel = viewModel;
+        _playerViewModel = viewModel;
+    }
+
+    public App(CrowdViewModel viewModel)
+    {
+        _crowdViewModel = viewModel;
     }
 
     public override void Initialize()
@@ -26,11 +32,19 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow
+            if (_playerViewModel is not null)
             {
-                DataContext = _viewModel ?? throw new InvalidOperationException("The player view model was not supplied.")
-            };
-            _viewModel.RegisterActivity();
+                desktop.MainWindow = new MainWindow { DataContext = _playerViewModel };
+                _playerViewModel.RegisterActivity();
+            }
+            else if (_crowdViewModel is not null)
+            {
+                desktop.MainWindow = new CrowdWindow { DataContext = _crowdViewModel };
+            }
+            else
+            {
+                throw new InvalidOperationException("A desktop view model was not supplied.");
+            }
         }
 
         base.OnFrameworkInitializationCompleted();

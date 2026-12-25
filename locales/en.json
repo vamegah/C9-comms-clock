@@ -1,5 +1,20 @@
 {
   "reveal_disclaimer": "Design model, not a prediction",
   "no_call_selected": "NO CALL SELECTED",
-  "model_unavailable": "Model unavailable"
+  "model_unavailable": "Model unavailable",
+  "crowd_title": "C9 CommsClock — Crowd",
+  "crowd_connecting": "Waiting for player process",
+  "crowd_connected": "Connected to player",
+  "crowd_waiting_for_state": "Waiting for round state",
+  "crowd_vote_open": "VOTING OPEN — Press 1–4",
+  "crowd_vote_closed": "Voting closed",
+  "crowd_synthetic_label": "SYNTHETIC",
+  "crowd_row_count_label": "n",
+  "crowd_minute_label": "Minute",
+  "crowd_gold_difference_label": "Gold difference",
+  "crowd_objectives_label": "Objectives US / THEM",
+  "crowd_alive_label": "Alive US / THEM",
+  "crowd_map_zone_label": "Map zone",
+  "crowd_vote_count_label": "Votes",
+  "crowd_vote_percentage_label": "Percent"
 }

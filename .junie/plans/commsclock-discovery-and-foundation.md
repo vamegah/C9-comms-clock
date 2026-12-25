@@ -172,3 +172,30 @@ Storage schema resolution: `docs/requirements/03-commsclock.md` §10 supplies th
 - Security correction approved: the user authorized direct `Tmds.DBus.Protocol` 0.21.3 to override the High advisory in Avalonia.FreeDesktop's minimum 0.16.0 dependency; the official advisory identifies 0.21.3 as patched.
 - Approved FR-15 behavior: `Ctrl+Alt+Shift+Q` exits kiosk mode; `R` arms inline reset confirmation and `Ctrl+Alt+Shift+R` confirms while any other key cancels; any keyboard/pointer input resets `C9_SESSION_IDLE_SEC`, expiry in any phase returns to Idle; rounds cycle through fixture array order and wrap.
 - Approved round interactions: Idle shows a Start Round control; a confirmed reset returns to Idle without consuming the current fixture state; an unselected 45-second timeout shows a no-call-selected message in Reveal and does not compute or compare a player score.
+
+### ✓ Step 8: Preserve Foundation fixture checksums across platforms
+- Add `.gitattributes` rules forcing LF for `data/*.json`, `data/fixtures/*.json`, and `scripts/generate_fixture.py` so raw-byte checksums and generator identity remain stable on Windows and Linux.
+- Normalize only line endings in those tracked files; do not regenerate or otherwise change fixture content or generator logic.
+- Run `scripts/generate_fixture.py --verify`, the integration regression suite, and the existing unit harness; record actual results before later implementation work.
+
+### ✓ Step 9: Complete Phase 0 Category 3 audit
+- Read every authoritative file and inspect actual implementation, test, asset, CI, build, publish, and booth-install configuration before proposing further changes.
+- Create `docs/compliance/category-3-riot-policy.md` and `docs/compliance/category-3-gap-analysis.md` with evidence-based compliance, originality, legal, asset, test, packaging, and deployment findings; identify the Developer Portal question without claiming an exemption.
+- Do not modify application code, run live services, install dependencies, or begin Phase 1. Inspect the complete diff, record the audit status, report findings, and stop for review.
+
+### ✓ Step 10: Verify the approved FR-7 sharing-retry correction
+- Resume only after Phase 0 audit review. The in-progress working tree already contains the approved exact-HRESULT retry helper and focused tests; verify the code and full regression before marking FR-7 complete.
+- Retry only `IOException` with HRESULT `0x80070020` using 100/200/400/800/1600 ms backoff; propagate the original failure after retries. Do not expand to other errors or operations.
+- Run F2 recovery tests, full integration suite, build, format, and applicable offline gates. Do not modify guard scripts or Makefile.
+
+### ✓ Step 11: Complete and verify F4 Two-screen
+- Implement and verify only CORE FR-12 and FR-13; leave EXT FR-14 deferred while CORE remains incomplete.
+- Use named pipes, launched with `--crowd` on the same executable; the player owns the pipe server and the crowd process connects as a client.
+- Record the approved architecture in `docs/adr/0004-named-pipe-two-screen-ipc.md` before implementation.
+- Use newline-delimited UTF-8 JSON with `protocol_version: 1`; `state` contains the current phase, validated fixture, `dataset_id`, `n`, and `synthetic` metadata from the validated load result. `votes` is an array of newly selected call IDs, `tally` is a `call_id`-sorted array of per-call counts and formatted percentages, and `session_id` identifies the round. Omit unused payloads as JSON null.
+- On drops, retry indefinitely with exponential backoff from 250 ms, doubling to a 5-second cap and resetting after successful connection; player continues with zero crowd votes. Display `INSUFFICIENT DATA` for percentages when total votes are zero.
+- Add offline contract, two-process, and disconnect/reconnect tests; update traceability and JetBrains evidence only from actual test results. Run the F4 suite, regression tests, build, format, coverage, dependency audit, and applicable repository checks; do not modify guard scripts or Makefile. Stop before F5.
+
+### Owner-approved scope reconciliation
+- Keep F4 limited to the approved version-1 FR-12/13 envelope. The added product-brief player-choice, leading-crowd, and final-result/explanation displays remain outstanding; do not claim full Phase 6 compliance.
+- After reporting F4, reopen FR-11 for the exact mandatory Riot legal notice before any later phase. Stop for review before beginning that correction or F5.

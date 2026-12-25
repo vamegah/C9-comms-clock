@@ -33,8 +33,8 @@ public sealed class SessionRecovery
                 return SessionLease.Unowned(_logger);
             }
 
-            RotatePreviousSession(sessionPath);
-            File.Delete(lockPath);
+            SessionFileRetry.Execute(() => RotatePreviousSession(sessionPath));
+            SessionFileRetry.Execute(() => File.Delete(lockPath));
             _logger.LogWarning("{event} {Code} {state}", "RECOVERED", StaleSessionCode, RoundPhase.Idle.ToString());
         }
 
@@ -42,11 +42,11 @@ public sealed class SessionRecovery
         var currentLock = new SessionLockRecord(
             process.Id,
             new DateTimeOffset(process.StartTime.ToUniversalTime()));
-        var lockStream = CreateLockFile(lockPath, currentLock);
+        var lockStream = SessionFileRetry.Execute(() => CreateLockFile(lockPath, currentLock));
 
         try
         {
-            WriteIdleSession(sessionPath);
+            SessionFileRetry.Execute(() => WriteIdleSession(sessionPath));
             return SessionLease.Owned(lockPath, lockStream, currentLock, _logger);
         }
         catch
