@@ -27,14 +27,15 @@ try {
         -Profile Any | Out-Null
     $ruleCreated = $true
 
-    Push-Location -LiteralPath $working
-    try {
-        & $executable --offline --smoke
-        $smokeExitCode = $LASTEXITCODE
-    }
-    finally {
-        Pop-Location
-    }
+    $smokeProcess = Start-Process `
+        -FilePath $executable `
+        -ArgumentList @('--offline', '--smoke') `
+        -WorkingDirectory $working `
+        -NoNewWindow `
+        -Wait `
+        -PassThru
+    $smokeExitCode = $smokeProcess.ExitCode
+    $smokeProcess.Dispose()
 
     if ($smokeExitCode -ne 0) {
         throw "Packaged smoke exited with code $smokeExitCode while outbound traffic was blocked."
