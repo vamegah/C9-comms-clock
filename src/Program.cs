@@ -51,10 +51,14 @@ public static class Program
             if (commandLine.Crowd)
             {
                 var crowdStrings = EnglishStrings.Load(Path.Combine(AppContext.BaseDirectory, "locales", "en.json"));
+                var crowdLeaderboard = new LeaderboardStore(
+                    dataDirectory,
+                    host.Services.GetRequiredService<ILogger<LeaderboardStore>>());
+                ioOperation = "crowd_leaderboard_load";
                 var crowdClient = new NamedPipeCrowdClient(
                     options.IpcEndpoint,
                     host.Services.GetRequiredService<ILogger<NamedPipeCrowdClient>>());
-                crowdViewModel = new CrowdViewModel(crowdClient, crowdStrings);
+                crowdViewModel = new CrowdViewModel(crowdClient, crowdStrings, crowdLeaderboard);
                 await crowdViewModel.StartAsync(host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
                 var crowdExitCode = AppBuilder.Configure(() => new App(crowdViewModel))
                     .UsePlatformDetect()
@@ -112,6 +116,11 @@ public static class Program
             }
 
             var strings = EnglishStrings.Load(Path.Combine(AppContext.BaseDirectory, "locales", "en.json"));
+            ioOperation = "leaderboard_load";
+            var leaderboardStore = new LeaderboardStore(
+                dataDirectory,
+                host.Services.GetRequiredService<ILogger<LeaderboardStore>>());
+            _ = leaderboardStore.Read();
             ioOperation = "player_ui_start";
             crowdCoordinator = new PlayerCrowdCoordinator(
                 new NamedPipePlayerServer(
@@ -127,7 +136,8 @@ public static class Program
                 strings,
                 host.Services.GetRequiredService<RoundController>(),
                 host.Services.GetRequiredService<IRoundTimer>(),
-                crowdCoordinator);
+                crowdCoordinator,
+                leaderboardStore);
             await crowdCoordinator.StartAsync(host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
             var uiExitCode = AppBuilder.Configure(() => new App(playerViewModel))
                 .UsePlatformDetect()
@@ -170,21 +180,23 @@ public static class Program
                 }
                 catch (Exception writeException) when (writeException is IOException or UnauthorizedAccessException)
                 {
-                    Console.Error.WriteLine("C9-IO-001 Health status file could not be written.");
+                    var writeCode = writeException is AtomicWriteException ? AtomicWriteException.ErrorCode : "C9-IO-001";
+                    Console.Error.WriteLine($"{writeCode} Health status file could not be written.");
                     return 3;
                 }
             }
 
             return exception.ExitCode;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
+            var errorCode = exception is AtomicWriteException ? AtomicWriteException.ErrorCode : "C9-IO-001";
             var diagnostic = $"{ioOperation} {exception.GetType().Name} HRESULT=0x{exception.HResult:X8}";
             logger?.LogError(
                 "{event} {state}",
-                "C9-IO-001",
+                errorCode,
                 diagnostic);
-            Console.Error.WriteLine($"C9-IO-001 A required file operation failed ({diagnostic}).");
+            Console.Error.WriteLine($"{errorCode} A required file operation failed ({diagnostic}).");
             if (healthRequested)
             {
                 health ??= new HealthReportBuilder();
@@ -195,7 +207,8 @@ public static class Program
                 }
                 catch (Exception writeException) when (writeException is IOException or UnauthorizedAccessException)
                 {
-                    Console.Error.WriteLine("C9-IO-001 Health status file could not be written.");
+                    var writeCode = writeException is AtomicWriteException ? AtomicWriteException.ErrorCode : "C9-IO-001";
+                    Console.Error.WriteLine($"{writeCode} Health status file could not be written.");
                 }
             }
 
@@ -428,11 +441,11 @@ public static class Program
         logger.LogInformation("{event}", "SMOKE_COMPLETE");
     }
 
-    private static async Task WriteHealthAsync(string dataDirectory, HealthDocument report)
+    private static Task WriteHealthAsync(string dataDirectory, HealthDocument report)
     {
-        Directory.CreateDirectory(dataDirectory);
-        var json = JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
-        await File.WriteAllTextAsync(Path.Combine(dataDirectory, "health.json"), json);
+        var json = JsonSerializer.SerializeToUtf8Bytes(report, new JsonSerializerOptions { WriteIndented = true });
+        AtomicFileWriter.Write(Path.Combine(dataDirectory, "health.json"), stream => stream.Write(json));
+        return Task.CompletedTask;
     }
 
     private static bool IsConfigurationFileException(Exception exception)
@@ -467,7 +480,8 @@ public static class Program
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine("C9-IO-001 Health status file could not be written.");
+            var writeCode = exception is AtomicWriteException ? AtomicWriteException.ErrorCode : "C9-IO-001";
+            Console.Error.WriteLine($"{writeCode} Health status file could not be written.");
             return 3;
         }
 

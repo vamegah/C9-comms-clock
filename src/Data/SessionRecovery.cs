@@ -179,32 +179,8 @@ public sealed class SessionRecovery
 
     private static void WriteIdleSession(string sessionPath)
     {
-        var directory = Path.GetDirectoryName(sessionPath)!;
-        var temporaryPath = Path.Combine(directory, $"session.{Guid.NewGuid():N}.tmp");
         var contents = JsonSerializer.SerializeToUtf8Bytes(new SessionStateRecord(RoundPhase.Idle.ToString()));
-        try
-        {
-            using (var stream = new FileStream(
-                       temporaryPath,
-                       FileMode.CreateNew,
-                       FileAccess.Write,
-                       FileShare.None,
-                       bufferSize: 4096,
-                       FileOptions.WriteThrough))
-            {
-                stream.Write(contents);
-                stream.Flush(flushToDisk: true);
-            }
-
-            File.Move(temporaryPath, sessionPath, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporaryPath))
-            {
-                File.Delete(temporaryPath);
-            }
-        }
+        AtomicFileWriter.WriteWithoutSharingViolationRetries(sessionPath, stream => stream.Write(contents));
     }
 
     internal sealed record SessionLockRecord(

@@ -6,10 +6,12 @@ namespace C9CommsClock.Tests.Integration;
 internal sealed class AppProcess : IDisposable
 {
     private readonly string _outputDirectory;
+    private readonly string _nativeLibrarySearchPath;
 
-    private AppProcess(string outputDirectory)
+    private AppProcess(string outputDirectory, IEnumerable<string> nativeLibraryPaths)
     {
         _outputDirectory = outputDirectory;
+        _nativeLibrarySearchPath = string.Join(Path.PathSeparator, nativeLibraryPaths);
         ApplicationPath = Path.Combine(outputDirectory, Path.GetFileName(typeof(Program).Assembly.Location));
     }
 
@@ -30,9 +32,22 @@ internal sealed class AppProcess : IDisposable
             ?? throw new InvalidOperationException("The application assembly has no output directory.");
         var outputDirectory = Path.Combine(Path.GetTempPath(), $"C9-CommsClock-{Guid.NewGuid():N}");
         Directory.CreateDirectory(outputDirectory);
+        var nativeLibraryName = OperatingSystem.IsWindows()
+            ? "e_sqlite3.dll"
+            : OperatingSystem.IsMacOS() ? "libe_sqlite3.dylib" : "libe_sqlite3.so";
+        var nativeLibraryPaths = Directory.EnumerateFiles(sourceDirectory, nativeLibraryName, SearchOption.AllDirectories)
+            .Select(Path.GetDirectoryName)
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
         foreach (var file in Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.AllDirectories))
         {
+            if (string.Equals(Path.GetFileName(file), nativeLibraryName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             var relativePath = Path.GetRelativePath(sourceDirectory, file);
             var destinationPath = Path.Combine(outputDirectory, relativePath);
             Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
@@ -40,7 +55,7 @@ internal sealed class AppProcess : IDisposable
         }
 
         ClearRuntimeData(outputDirectory);
-        return new AppProcess(outputDirectory);
+        return new AppProcess(outputDirectory, nativeLibraryPaths);
     }
 
     private static void ClearRuntimeData(string outputDirectory)
@@ -51,7 +66,10 @@ internal sealed class AppProcess : IDisposable
             return;
         }
 
-        foreach (var fileName in new[] { "health.json", "status.json", "session.lock", "session.json" })
+        foreach (var fileName in new[]
+                 {
+                     "health.json", "status.json", "session.lock", "session.json", "leaderboard.json", ".leaderboard.lock"
+                 })
         {
             var filePath = Path.Combine(dataDirectory, fileName);
             if (File.Exists(filePath))
@@ -111,6 +129,19 @@ internal sealed class AppProcess : IDisposable
             }
         }
 
+        if (_nativeLibrarySearchPath.Length > 0)
+        {
+            var nativeSearchVariable = OperatingSystem.IsWindows()
+                ? "PATH"
+                : OperatingSystem.IsMacOS() ? "DYLD_LIBRARY_PATH" : "LD_LIBRARY_PATH";
+            var inheritedSearchPath = startInfo.Environment.TryGetValue(nativeSearchVariable, out var value)
+                ? value
+                : string.Empty;
+            startInfo.Environment[nativeSearchVariable] = string.Join(
+                Path.PathSeparator,
+                new[] { _nativeLibrarySearchPath, inheritedSearchPath }.Where(path => !string.IsNullOrWhiteSpace(path)));
+        }
+
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("The application process could not be started.");
         var standardOutput = process.StandardOutput.ReadToEndAsync();
@@ -123,7 +154,12 @@ internal sealed class AppProcess : IDisposable
         }
         catch (OperationCanceledException)
         {
-            process.Kill(entireProcessTree: true);
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+
+            await process.WaitForExitAsync();
             throw new TimeoutException("The application did not exit within 30 seconds.");
         }
 
@@ -137,7 +173,9 @@ internal sealed class AppProcess : IDisposable
             return;
         }
 
-        for (var attempt = 0; ; attempt++)
+        var cleanupTimer = Stopwatch.StartNew();
+        var retryAttempt = 0;
+        while (true)
         {
             try
             {
@@ -155,11 +193,19 @@ internal sealed class AppProcess : IDisposable
                 Directory.Delete(OutputDirectory, recursive: true);
                 return;
             }
-            catch (Exception exception) when (
-                attempt < 5
-                && exception is (IOException or UnauthorizedAccessException))
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                Thread.Sleep(TimeSpan.FromMilliseconds(Math.Min(250 * (1 << attempt), 2000)));
+                if (cleanupTimer.Elapsed >= TimeSpan.FromSeconds(40))
+                {
+                    throw new IOException(
+                        $"Could not clean temporary application copy '{OutputDirectory}' after {cleanupTimer.Elapsed}. " +
+                        $"(HRESULT 0x{exception.HResult:X8}).",
+                        exception);
+                }
+
+                var delayMilliseconds = retryAttempt < 3 ? 250 * (1 << retryAttempt) : 2000;
+                Thread.Sleep(TimeSpan.FromMilliseconds(delayMilliseconds));
+                retryAttempt++;
             }
         }
     }

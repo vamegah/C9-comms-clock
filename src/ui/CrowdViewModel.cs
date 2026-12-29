@@ -14,15 +14,15 @@ public sealed record CrowdCallOptionItem(
     string CallId,
     int Count,
     string Percentage,
-    IAsyncRelayCommand<string> VoteCommand)
-{
-    public string ScreenReaderName => $"Option {Number}: {CallId}";
-}
+    IAsyncRelayCommand<string> VoteCommand,
+    double FontSize,
+    string ScreenReaderName);
 
 public sealed class CrowdViewModel : ObservableObject
 {
     private readonly ICrowdIpcClient _client;
     private readonly EnglishStrings _strings;
+    private readonly LeaderboardStore? _leaderboardStore;
     private readonly CancellationTokenSource _lifetime = new();
     private CancellationTokenSource? _applicationLifetime;
     private bool _isConnected;
@@ -33,14 +33,23 @@ public sealed class CrowdViewModel : ObservableObject
     private int _rowCount;
     private bool _synthetic;
     private IReadOnlyList<VoteTally> _tally = [];
+    private LeaderboardSnapshot? _leaderboard;
+    private bool _leaderboardUnavailable;
+    private bool _isHighContrast;
+    private double _textScale = 1;
     private bool _started;
     private bool _stopped;
 
-    public CrowdViewModel(ICrowdIpcClient client, EnglishStrings strings)
+    public CrowdViewModel(ICrowdIpcClient client, EnglishStrings strings, LeaderboardStore? leaderboardStore = null)
     {
         _client = client;
         _strings = strings;
+        _leaderboardStore = leaderboardStore;
+        _leaderboard = leaderboardStore?.Read();
         VoteCommand = new AsyncRelayCommand<string>(VoteAsync, _ => CanVote);
+        ToggleHighContrastCommand = new RelayCommand(ToggleHighContrast);
+        IncreaseTextSizeCommand = new RelayCommand(IncreaseTextSize);
+        DecreaseTextSizeCommand = new RelayCommand(DecreaseTextSize);
         _client.EnvelopeReceived += OnEnvelopeReceivedAsync;
         _client.ConnectionStateChanged += OnConnectionStateChanged;
     }
@@ -49,7 +58,70 @@ public sealed class CrowdViewModel : ObservableObject
 
     public IAsyncRelayCommand<string> VoteCommand { get; }
 
+    public IRelayCommand ToggleHighContrastCommand { get; }
+
+    public IRelayCommand IncreaseTextSizeCommand { get; }
+
+    public IRelayCommand DecreaseTextSizeCommand { get; }
+
     public string Title => _strings.CrowdTitle;
+
+    public string HighContrastLabel => _strings.HighContrastLabel;
+
+    public string HighContrastToggleText => string.Format(
+        System.Globalization.CultureInfo.InvariantCulture,
+        _strings.HighContrastToggleFormat,
+        HighContrastLabel,
+        IsHighContrast ? _strings.HighContrastEnabled : _strings.HighContrastDisabled);
+
+    public string HighContrastAutomationName => HighContrastToggleText;
+
+    public string DecreaseTextSizeLabel => _strings.DecreaseTextSizeLabel;
+
+    public string IncreaseTextSizeLabel => _strings.IncreaseTextSizeLabel;
+
+    public string DecreaseTextSizeButtonText => _strings.DecreaseTextSizeButtonText;
+
+    public string IncreaseTextSizeButtonText => _strings.IncreaseTextSizeButtonText;
+
+    public string TextScaleDisplay => string.Format(
+        System.Globalization.CultureInfo.InvariantCulture,
+        _strings.TextScaleFormat,
+        (int)Math.Round(TextScale * 100));
+
+    public string LeaderboardDisplay => _leaderboardUnavailable
+        ? _strings.LeaderboardUnavailable
+        : string.Format(
+            System.Globalization.CultureInfo.InvariantCulture,
+            _strings.CrowdLeaderboardFormat,
+            _leaderboard?.PlayerWins ?? 0,
+            _leaderboard?.CrowdWins ?? 0);
+
+    public bool IsHighContrast
+    {
+        get => _isHighContrast;
+        set
+        {
+            if (SetProperty(ref _isHighContrast, value))
+            {
+                OnPropertyChanged(nameof(HighContrastToggleText));
+                OnPropertyChanged(nameof(HighContrastAutomationName));
+            }
+        }
+    }
+
+    public double TextScale
+    {
+        get => _textScale;
+        private set
+        {
+            if (SetProperty(ref _textScale, value))
+            {
+                OnPropertyChanged(nameof(TextScaleDisplay));
+                RefreshCallOptions();
+            }
+        }
+    }
 
     public string StatusMessage => !IsConnected
         ? _strings.CrowdConnecting
@@ -242,6 +314,7 @@ public sealed class CrowdViewModel : ObservableObject
 
             CurrentFixture = envelope.State.Fixture;
             CurrentPhase = envelope.State.Phase;
+            RefreshLeaderboard();
         }
 
         if (envelope.Tally is not null
@@ -272,8 +345,49 @@ public sealed class CrowdViewModel : ObservableObject
                 callId,
                 tally?.Count ?? 0,
                 tally?.Percentage ?? "INSUFFICIENT DATA",
-                VoteCommand));
+                VoteCommand,
+                20 * TextScale,
+                string.Format(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    _strings.CrowdOptionScreenReaderFormat,
+                    index + 1,
+                    callId)));
         }
+    }
+
+    private void RefreshLeaderboard()
+    {
+        if (_leaderboardStore is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _leaderboard = _leaderboardStore.Read();
+            _leaderboardUnavailable = false;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            _leaderboardUnavailable = true;
+        }
+
+        OnPropertyChanged(nameof(LeaderboardDisplay));
+    }
+
+    private void IncreaseTextSize()
+    {
+        TextScale = Math.Min(2, Math.Round(TextScale + 0.1, 1));
+    }
+
+    private void ToggleHighContrast()
+    {
+        IsHighContrast = !IsHighContrast;
+    }
+
+    private void DecreaseTextSize()
+    {
+        TextScale = Math.Max(1, Math.Round(TextScale - 0.1, 1));
     }
 
     private static bool IsTallyForCurrentFixture(IReadOnlyList<VoteTally> tally, FixtureState fixture)

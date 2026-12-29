@@ -5,6 +5,18 @@ obj/
 # Test results and coverage reports
 TestResults/
 
+# Python bytecode from fixture and compliance checks
+__pycache__/
+*.py[cod]
+
+# Runtime state is local to the booth installation
+data/health.json
+data/leaderboard.json
+data/.leaderboard.lock
+data/session.json
+data/session.lock
+data/session.recovered.*.json
+
 # Local environment and secrets (.env.example is the tracked template)
 .env
 .env.*

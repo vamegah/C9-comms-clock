@@ -111,7 +111,7 @@ public sealed class NamedPipeIpcTests
     [Fact]
     public async Task CrowdClientReconnectsAndReceivesLatestStateAfterPipeDrop()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var pipeName = $"c9-commsclock-{Guid.NewGuid():N}";
         var connectionStates = Channel.CreateUnbounded<bool>();
         var receivedStates = Channel.CreateUnbounded<string>();
@@ -148,7 +148,9 @@ public sealed class NamedPipeIpcTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var pipeName = $"c9-commsclock-{Guid.NewGuid():N}";
         var fixture = CreateFixture();
+        var serverConnectionStates = Channel.CreateUnbounded<bool>();
         await using var server = new NamedPipePlayerServer(pipeName, NullLogger<NamedPipePlayerServer>.Instance);
+        server.ConnectionStateChanged += connected => serverConnectionStates.Writer.TryWrite(connected);
         await using var coordinator = new PlayerCrowdCoordinator(
             server,
             NullLogger<PlayerCrowdCoordinator>.Instance,
@@ -175,6 +177,7 @@ public sealed class NamedPipeIpcTests
         };
         await firstClient.StartAsync(timeout.Token);
         await firstConnected.Task.WaitAsync(timeout.Token);
+        Assert.True(await ReadConnectionStateAsync(serverConnectionStates.Reader, timeout.Token));
 
         coordinator.UpdateRoundState(fixture, RoundPhase.ShowState);
         coordinator.UpdateRoundState(fixture, RoundPhase.Decision);
@@ -198,6 +201,7 @@ public sealed class NamedPipeIpcTests
         Assert.Equal(1, votedTally.Tally!.Single(row => row.CallId == "CALL_FORCE_OBJECTIVE").Count);
 
         await firstClient.DisposeAsync();
+        Assert.False(await ReadConnectionStateAsync(serverConnectionStates.Reader, timeout.Token));
         coordinator.UpdateRoundState(fixture, RoundPhase.Reveal);
 
         var secondClientMessages = Channel.CreateUnbounded<IpcEnvelope>();

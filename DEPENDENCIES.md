@@ -78,13 +78,15 @@ Test-only transitives: `Microsoft.CodeCoverage`, `Microsoft.TestPlatform.ObjectM
 
 ## Vulnerability audit
 
-On 2026-12-24, after the `Tmds.DBus.Protocol` 0.21.3 override, both NuGet scans reported no vulnerable packages:
+On 2026-12-25, after the `Tmds.DBus.Protocol` 0.21.3 override, the application, integration-test, IPC-peer, and unit-test NuGet scans reported no vulnerable packages:
 - `dotnet list C9-CommsClock.csproj package --vulnerable --include-transitive`
 - `dotnet list tests\integration\C9-CommsClock.IntegrationTests.csproj package --vulnerable --include-transitive`
+- `dotnet list tests\integration\IpcPeer\C9-CommsClock.IpcPeer.csproj package --vulnerable --include-transitive`
+- `dotnet list tests\unit\C9-CommsClock.UnitTests.csproj package --vulnerable --include-transitive`
 
 The initial F3 graph reported High `GHSA-xrw6-gwf8-vvr9` in `Tmds.DBus.Protocol` 0.16.0 via `Avalonia.FreeDesktop` 11.1.5. The official advisory identifies 0.21.3 as a fixed backport; NuGet metadata for 0.21.3 declares MIT and supports .NET 8. The direct override was approved and the final scans resolved 0.21.3 with no vulnerabilities. Advisory: `https://github.com/advisories/GHSA-xrw6-gwf8-vvr9`.
 
-`python -m pip_audit --requirement requirements-fixture.txt` reported `No known vulnerabilities found` on 2026-12-24. These scans are point-in-time results and must be repeated when dependencies change.
+`python -m pip_audit --requirement requirements-fixture.txt` reported `No known vulnerabilities found` on 2026-12-24; F5 added no Python package. These scans are point-in-time results and must be repeated when dependencies change.
 
 ## License discrepancy
 
