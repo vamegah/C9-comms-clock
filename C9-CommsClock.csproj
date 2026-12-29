@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="src\Data\Migrations\*.sql" />
+    <InternalsVisibleTo Include="C9-CommsClock.IntegrationTests" />
   </ItemGroup>
 
 </Project>

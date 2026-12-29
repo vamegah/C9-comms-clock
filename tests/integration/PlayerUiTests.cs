@@ -1,8 +1,12 @@
 using System.Threading.Channels;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Threading;
 using C9CommsClock;
 using C9CommsClock.Configuration;
 using C9CommsClock.Core;
@@ -47,7 +51,9 @@ public sealed class PlayerUiTests
     [Fact]
     public async Task EarlyCallLockRevealsOutcomeAndAdvancesInFixtureOrder()
     {
-        var (viewModel, timer, _) = CreateViewModel();
+        using var directory = new TemporaryDirectory();
+        var leaderboard = new LeaderboardStore(directory.Path);
+        var (viewModel, timer, _) = CreateViewModel(leaderboardStore: leaderboard);
         var round = viewModel.StartRoundCommand.ExecuteAsync(null);
         var showState = await timer.NextAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(RoundPhase.ShowState, viewModel.CurrentPhase);
@@ -64,18 +70,24 @@ public sealed class PlayerUiTests
         Assert.Equal(selectedCall, viewModel.SelectedCallId);
         Assert.NotNull(viewModel.ResultMessage);
         Assert.Contains(viewModel.ResultMessage!, new[] { "BEAT BASELINE", "MATCHED BASELINE", "BELOW BASELINE" });
+        Assert.Equal(0, leaderboard.Read().Sessions);
+        Assert.Equal(0, leaderboard.Read().PlayerWins);
         reveal.Complete();
         await round;
 
         Assert.Equal(RoundPhase.Idle, viewModel.CurrentPhase);
         Assert.Equal("S-0002", viewModel.CurrentFixture.Id);
+        Assert.Equal(1, leaderboard.Read().Sessions);
+        Assert.Equal(1, leaderboard.Read().PlayerWins);
         await viewModel.StopAsync();
     }
 
     [Fact]
     public async Task DecisionTimeoutShowsNoCallWithoutScoringAndAdvancesAfterReveal()
     {
-        var (viewModel, timer, _) = CreateViewModel();
+        using var directory = new TemporaryDirectory();
+        var leaderboard = new LeaderboardStore(directory.Path);
+        var (viewModel, timer, _) = CreateViewModel(leaderboardStore: leaderboard);
         var round = viewModel.StartRoundCommand.ExecuteAsync(null);
         (await timer.NextAsync(TimeSpan.FromSeconds(5))).Complete();
         var decision = await timer.NextAsync(TimeSpan.FromSeconds(45));
@@ -85,17 +97,124 @@ public sealed class PlayerUiTests
         Assert.Equal(RoundPhase.Reveal, viewModel.CurrentPhase);
         Assert.Null(viewModel.SelectedCallId);
         Assert.Equal("NO CALL SELECTED", viewModel.ResultMessage);
+        Assert.Equal(0, leaderboard.Read().Sessions);
+        Assert.Equal(0, leaderboard.Read().PlayerWins);
         reveal.Complete();
         await round;
 
         Assert.Equal("S-0002", viewModel.CurrentFixture.Id);
+        Assert.Equal(1, leaderboard.Read().Sessions);
+        await viewModel.StopAsync();
+    }
+
+    [Fact]
+    public async Task AtomicWriteFailureShowsStorageBannerAndPreservesPreviousLeaderboard()
+    {
+        using var directory = new TemporaryDirectory();
+        var leaderboard = new LeaderboardStore(directory.Path);
+        _ = leaderboard.Read();
+        var previousLeaderboard = File.ReadAllText(leaderboard.FilePath);
+        using var readLease = new FileStream(
+            leaderboard.FilePath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read);
+        var (viewModel, timer, _) = CreateViewModel(leaderboardStore: leaderboard);
+        var round = viewModel.StartRoundCommand.ExecuteAsync(null);
+        (await timer.NextAsync(TimeSpan.FromSeconds(5))).Complete();
+        _ = await timer.NextAsync(TimeSpan.FromSeconds(45));
+        viewModel.SelectCallCommand.Execute(viewModel.CurrentFixture.CallOptions[0]);
+        var reveal = await timer.NextAsync(TimeSpan.FromSeconds(8));
+
+        Assert.False(viewModel.HasStorageError);
+        Assert.Equal(RoundPhase.Reveal, viewModel.CurrentPhase);
+        reveal.Complete();
+        await round;
+
+        Assert.True(viewModel.HasStorageError);
+        Assert.Contains("C9-STORAGE-001", viewModel.StorageErrorMessage, StringComparison.Ordinal);
+        Assert.Equal(previousLeaderboard, File.ReadAllText(leaderboard.FilePath));
+
+        await viewModel.StopAsync();
+        readLease.Dispose();
+        Assert.Equal(0, leaderboard.Read().Sessions);
+    }
+
+    [Fact]
+    public async Task CrowdWinRequiresUniquePluralityCallAboveBaseline()
+    {
+        using var directory = new TemporaryDirectory();
+        var (dataset, options, strings, timer) = LoadInputs();
+        var leaderboard = new LeaderboardStore(directory.Path);
+        var server = new CapturingPlayerIpcServer();
+        server.SetConnected(true);
+        await using var coordinator = new PlayerCrowdCoordinator(
+            server,
+            NullLogger<PlayerCrowdCoordinator>.Instance,
+            dataset.DatasetId,
+            dataset.RowCount,
+            dataset.Synthetic);
+        var controller = new RoundController(NullLogger<RoundController>.Instance, timer);
+        var viewModel = new PlayerViewModel(dataset, options, strings, controller, timer, coordinator, leaderboard);
+        await coordinator.StartAsync(CancellationToken.None);
+
+        var firstRound = viewModel.StartRoundCommand.ExecuteAsync(null);
+        var firstShow = await timer.NextAsync(TimeSpan.FromSeconds(5));
+        var firstSession = await server.NextStateAsync(RoundPhase.ShowState);
+        var firstSessionId = Assert.IsType<string>(firstSession.SessionId);
+        firstShow.Complete();
+        _ = await timer.NextAsync(TimeSpan.FromSeconds(45));
+        await server.ReceiveAsync(CreateCrowdVote("CALL_BAIT_AND_COLLAPSE", firstSessionId));
+        await server.ReceiveAsync(CreateCrowdVote("CALL_BAIT_AND_COLLAPSE", firstSessionId));
+        await server.ReceiveAsync(CreateCrowdVote("CALL_FORCE_OBJECTIVE", firstSessionId));
+        viewModel.SelectCallCommand.Execute("CALL_RESET_SCALE");
+        var firstRevealState = await server.NextStateAsync(RoundPhase.Reveal);
+        Assert.Equal(RoundPhase.Reveal, firstRevealState.State?.Phase);
+        var firstReveal = await timer.NextAsync(TimeSpan.FromSeconds(8));
+
+        var firstResult = leaderboard.Read();
+        Assert.Equal(0, firstResult.Sessions);
+        Assert.Equal(0, firstResult.PlayerWins);
+        Assert.Equal(0, firstResult.CrowdWins);
+        firstReveal.Complete();
+        await firstRound;
+
+        var completedFirstResult = leaderboard.Read();
+        Assert.Equal(1, completedFirstResult.Sessions);
+        Assert.Equal(0, completedFirstResult.PlayerWins);
+        Assert.Equal(1, completedFirstResult.CrowdWins);
+
+        var secondRound = viewModel.StartRoundCommand.ExecuteAsync(null);
+        var secondShow = await timer.NextAsync(TimeSpan.FromSeconds(5));
+        var secondSession = await server.NextStateAsync(RoundPhase.ShowState);
+        var secondSessionId = Assert.IsType<string>(secondSession.SessionId);
+        secondShow.Complete();
+        _ = await timer.NextAsync(TimeSpan.FromSeconds(45));
+        await server.ReceiveAsync(CreateCrowdVote("CALL_BAIT_AND_COLLAPSE", secondSessionId));
+        await server.ReceiveAsync(CreateCrowdVote("CALL_FORCE_OBJECTIVE", secondSessionId));
+        viewModel.SelectCallCommand.Execute("CALL_RESET_SCALE");
+        var secondReveal = await timer.NextAsync(TimeSpan.FromSeconds(8));
+
+        var secondResult = leaderboard.Read();
+        Assert.Equal(1, secondResult.Sessions);
+        Assert.Equal(0, secondResult.PlayerWins);
+        Assert.Equal(1, secondResult.CrowdWins);
+        secondReveal.Complete();
+        await secondRound;
+        var completedSecondResult = leaderboard.Read();
+        Assert.Equal(2, completedSecondResult.Sessions);
+        Assert.Equal(0, completedSecondResult.PlayerWins);
+        Assert.Equal(1, completedSecondResult.CrowdWins);
         await viewModel.StopAsync();
     }
 
     [Fact]
     public async Task ConfirmedResetCancelsRoundAndKeepsCurrentFixture()
     {
-        var (viewModel, timer, _) = CreateViewModel();
+        using var directory = new TemporaryDirectory();
+        var leaderboard = new LeaderboardStore(directory.Path);
+        leaderboard.RecordCompletedRound(playerWon: true, crowdWon: true);
+        var (viewModel, timer, _) = CreateViewModel(leaderboardStore: leaderboard);
         var round = viewModel.StartRoundCommand.ExecuteAsync(null);
         var showState = await timer.NextAsync(TimeSpan.FromSeconds(5));
 
@@ -111,7 +230,136 @@ public sealed class PlayerUiTests
         Assert.Equal(RoundPhase.Idle, viewModel.CurrentPhase);
         Assert.Equal("S-0001", viewModel.CurrentFixture.Id);
         Assert.False(viewModel.IsResetConfirmationPending);
+        Assert.Equal(0, leaderboard.Read().Sessions);
+        Assert.Equal(0, leaderboard.Read().PlayerWins);
+        Assert.Equal(0, leaderboard.Read().CrowdWins);
         await viewModel.StopAsync();
+    }
+
+    [Fact]
+    public async Task ConfirmedResetAfterRevealCompletionKeepsFixtureWhenPersistenceIsInFlight()
+    {
+        using var directory = new TemporaryDirectory();
+        var leaderboard = new LeaderboardStore(directory.Path);
+        _ = leaderboard.Read();
+        var lockPath = Path.Combine(directory.Path, ".leaderboard.lock");
+        var (viewModel, timer, _) = CreateViewModel(leaderboardStore: leaderboard);
+        var round = viewModel.StartRoundCommand.ExecuteAsync(null);
+        (await timer.NextAsync(TimeSpan.FromSeconds(5))).Complete();
+        _ = await timer.NextAsync(TimeSpan.FromSeconds(45));
+        viewModel.SelectCallCommand.Execute(viewModel.CurrentFixture.CallOptions[0]);
+        var reveal = await timer.NextAsync(TimeSpan.FromSeconds(8));
+        using var heldLock = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        reveal.Complete();
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (viewModel.CurrentPhase != RoundPhase.Idle)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(5), timeout.Token);
+        }
+
+        await Task.Delay(TimeSpan.FromMilliseconds(50), timeout.Token);
+        var reset = viewModel.ConfirmResetAsync();
+        Assert.False(reset.IsCompleted);
+        heldLock.Dispose();
+        await reset.WaitAsync(TimeSpan.FromSeconds(5));
+        await round;
+
+        Assert.Equal(RoundPhase.Idle, viewModel.CurrentPhase);
+        Assert.Equal("S-0001", viewModel.CurrentFixture.Id);
+        Assert.Equal(0, leaderboard.Read().Sessions);
+        await viewModel.StopAsync();
+    }
+
+    [Fact]
+    public void AccessibilityPreferencesStayWithinTheirApprovedBounds()
+    {
+        var (viewModel, _, _) = CreateViewModel();
+
+        Assert.False(viewModel.IsHighContrast);
+        Assert.Equal(1d, viewModel.TextScale);
+        for (var index = 0; index < 20; index++)
+        {
+            viewModel.IncreaseTextSizeCommand.Execute(null);
+        }
+
+        Assert.Equal(2d, viewModel.TextScale);
+        viewModel.IncreaseTextSizeCommand.Execute(null);
+        Assert.Equal(2d, viewModel.TextScale);
+
+        viewModel.IsHighContrast = true;
+        Assert.True(viewModel.IsHighContrast);
+        for (var index = 0; index < 20; index++)
+        {
+            viewModel.DecreaseTextSizeCommand.Execute(null);
+        }
+
+        Assert.Equal(1d, viewModel.TextScale);
+        viewModel.DecreaseTextSizeCommand.Execute(null);
+        Assert.Equal(1d, viewModel.TextScale);
+    }
+
+    [AvaloniaFact]
+    public async Task PlayerWindowExposesFocusableAccessibilityControlsAndScaledLegalNotice()
+    {
+        var (viewModel, _, _) = CreateViewModel();
+        var window = new MainWindow { DataContext = viewModel };
+        window.Show();
+
+        try
+        {
+            var highContrast = window.FindControl<Button>("HighContrastToggle");
+            var decrease = window.FindControl<Button>("DecreaseTextSizeButton");
+            var increase = window.FindControl<Button>("IncreaseTextSizeButton");
+            var notice = window.FindControl<TextBlock>("RiotLegalNoticeText");
+            var legalViewer = window.FindControl<ScrollViewer>("LegalNoticeViewer");
+
+            Assert.NotNull(highContrast);
+            Assert.True(highContrast.Focusable);
+            Assert.True(highContrast.IsTabStop);
+            Assert.Equal(viewModel.HighContrastAutomationName, AutomationProperties.GetName(highContrast));
+            Assert.NotNull(decrease);
+            Assert.True(decrease.Focusable);
+            Assert.True(decrease.IsTabStop);
+            Assert.NotNull(increase);
+            Assert.True(increase.Focusable);
+            Assert.True(increase.IsTabStop);
+            Assert.NotNull(notice);
+            Assert.True(notice.FontSize >= 14 * 96d / 72d);
+            Assert.Contains("Option:", viewModel.CallOptions[0].ScreenReaderName, StringComparison.Ordinal);
+
+            highContrast.Command!.Execute(highContrast.CommandParameter);
+            Assert.True(viewModel.IsHighContrast);
+            Assert.Contains("high-contrast", window.Classes);
+            Assert.Equal(Color.Parse("#000000"), Assert.IsAssignableFrom<ISolidColorBrush>(window.Background).Color);
+            Assert.Equal(Color.Parse("#00FFFF"), Assert.IsAssignableFrom<ISolidColorBrush>(highContrast.Background).Color);
+            Assert.Equal(Color.Parse("#000000"), Assert.IsAssignableFrom<ISolidColorBrush>(highContrast.Foreground).Color);
+            Assert.Equal(Color.Parse("#FFFF00"), Assert.IsAssignableFrom<ISolidColorBrush>(increase.Background).Color);
+            Assert.Equal(Color.Parse("#000000"), Assert.IsAssignableFrom<ISolidColorBrush>(increase.Foreground).Color);
+            highContrast.Focus();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(highContrast.IsFocused);
+            Assert.Equal(new Thickness(4), highContrast.BorderThickness);
+            increase.Command!.Execute(increase.CommandParameter);
+            Assert.Equal(1.1d, viewModel.TextScale);
+            Assert.Equal(19d * 1.1d, notice.FontSize, precision: 4);
+            AccessibilityScreenshotCapture.Save(window, "player-high-contrast-110.png");
+
+            Assert.NotNull(legalViewer);
+            for (var index = 0; index < 9; index++)
+            {
+                increase.Command!.Execute(increase.CommandParameter);
+            }
+
+            Assert.Equal(2d, viewModel.TextScale);
+            Assert.Equal(38d, notice.FontSize, precision: 4);
+            Assert.Equal(ScrollBarVisibility.Auto, legalViewer.VerticalScrollBarVisibility);
+        }
+        finally
+        {
+            window.Close();
+            await viewModel.StopAsync();
+        }
     }
 
     [Fact]
@@ -239,11 +487,20 @@ public sealed class PlayerUiTests
     }
 
     private static (PlayerViewModel ViewModel, ManualRoundTimer Timer, RoundController Controller) CreateViewModel(
-        bool kiosk = false)
+        bool kiosk = false,
+        LeaderboardStore? leaderboardStore = null,
+        PlayerCrowdCoordinator? crowdCoordinator = null)
     {
         var (dataset, options, strings, timer) = LoadInputs(kiosk);
         var roundController = new RoundController(NullLogger<RoundController>.Instance, timer);
-        var viewModel = new PlayerViewModel(dataset, options, strings, roundController, timer);
+        var viewModel = new PlayerViewModel(
+            dataset,
+            options,
+            strings,
+            roundController,
+            timer,
+            crowdCoordinator,
+            leaderboardStore: leaderboardStore);
         return (viewModel, timer, roundController);
     }
 
@@ -297,6 +554,71 @@ public sealed class PlayerUiTests
                     _unmatched.Add(next);
                 }
             }
+        }
+    }
+
+    private static IpcEnvelope CreateCrowdVote(string callId, string sessionId)
+    {
+        return new IpcEnvelope(IpcEnvelope.CurrentProtocolVersion, null, new[] { callId }, null, sessionId);
+    }
+
+    private sealed class CapturingPlayerIpcServer : IPlayerIpcServer
+    {
+        private readonly Channel<IpcEnvelope> _published = Channel.CreateUnbounded<IpcEnvelope>();
+
+        public bool IsConnected { get; private set; }
+
+        public event Func<IpcEnvelope, CancellationToken, Task>? EnvelopeReceived;
+
+        public event Action<bool>? ConnectionStateChanged;
+
+        public Task StartAsync(CancellationToken cancellationToken)
+        {
+            return Task.CompletedTask;
+        }
+
+        public Task PublishAsync(IpcEnvelope envelope, CancellationToken cancellationToken)
+        {
+            _published.Writer.TryWrite(envelope);
+            return Task.CompletedTask;
+        }
+
+        public async Task<IpcEnvelope> NextStateAsync(RoundPhase phase)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (true)
+            {
+                var envelope = await _published.Reader.ReadAsync(timeout.Token);
+                if (envelope.State?.Phase == phase)
+                {
+                    return envelope;
+                }
+            }
+        }
+
+        public async Task ReceiveAsync(IpcEnvelope envelope)
+        {
+            var handlers = EnvelopeReceived;
+            if (handlers is null)
+            {
+                return;
+            }
+
+            foreach (var handler in handlers.GetInvocationList().Cast<Func<IpcEnvelope, CancellationToken, Task>>())
+            {
+                await handler(envelope, CancellationToken.None);
+            }
+        }
+
+        public void SetConnected(bool connected)
+        {
+            IsConnected = connected;
+            ConnectionStateChanged?.Invoke(connected);
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            return ValueTask.CompletedTask;
         }
     }
 

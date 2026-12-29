@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Skia;
+using C9CommsClock.UI;
 
 [assembly: AvaloniaTestApplication(typeof(C9CommsClock.Tests.Integration.HeadlessTestApplication))]
 
@@ -10,14 +12,8 @@ public static class HeadlessTestApplication
 {
     public static AppBuilder BuildAvaloniaApp()
     {
-        return AppBuilder.Configure<HeadlessApplication>()
-            .UseHeadless(new AvaloniaHeadlessPlatformOptions());
-    }
-}
-
-public sealed class HeadlessApplication : Application
-{
-    public override void Initialize()
-    {
+        return AppBuilder.Configure<App>()
+            .UseSkia()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
     }
 }

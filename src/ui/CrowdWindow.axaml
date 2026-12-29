@@ -1,68 +1,113 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:automation="clr-namespace:Avalonia.Automation;assembly=Avalonia.Controls"
+        xmlns:ui="clr-namespace:C9CommsClock.UI"
         x:Class="C9CommsClock.UI.CrowdWindow"
         Title="{Binding Title}"
+        Classes.high-contrast="{Binding IsHighContrast}"
         Width="960"
         Height="720"
         MinWidth="720"
         MinHeight="560"
         KeyDown="OnKeyDown">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ui:ScaledFontSizeConverter x:Key="ScaledFontSizeConverter" />
+    </ResourceDictionary>
+  </Window.Resources>
   <ScrollViewer>
-    <StackPanel Margin="32" Spacing="20">
-      <TextBlock Text="{Binding Title}" FontSize="30" FontWeight="Bold" />
-      <TextBlock Text="{Binding StatusMessage}" FontSize="18" />
-      <TextBlock Text="{Binding DatasetLabel}" FontSize="16" />
-      <TextBlock Text="{Binding CurrentFixture.Id}" FontSize="22" FontWeight="SemiBold" />
-      <TextBlock Text="{Binding CurrentPhase}" FontSize="18" />
-      <WrapPanel>
-        <TextBlock Text="{Binding MinuteDisplay}" FontSize="20" Margin="0,0,24,8" />
-        <TextBlock Text="{Binding GoldDifferenceDisplay}" FontSize="20" Margin="0,0,24,8" />
-        <TextBlock Text="{Binding ObjectivesDisplay}" FontSize="20" Margin="0,0,24,8" />
-        <TextBlock Text="{Binding AliveDisplay}" FontSize="20" Margin="0,0,24,8" />
-        <TextBlock Text="{Binding MapZoneDisplay}" FontSize="20" Margin="0,0,24,8" />
-      </WrapPanel>
-      <Grid ColumnDefinitions="64,*,120,220">
+    <StackPanel Margin="16" Spacing="4">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <Button x:Name="HighContrastToggle"
+                Classes="high-contrast-toggle"
+                Content="{Binding HighContrastToggleText}"
+                Command="{Binding ToggleHighContrastCommand}"
+                FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=14}"
+                Focusable="True"
+                IsTabStop="True"
+                automation:AutomationProperties.Name="{Binding HighContrastAutomationName}" />
+        <Button x:Name="DecreaseTextSizeButton"
+                Content="{Binding DecreaseTextSizeButtonText}"
+                Command="{Binding DecreaseTextSizeCommand}"
+                FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=16}"
+                automation:AutomationProperties.Name="{Binding DecreaseTextSizeLabel}" />
+        <Button x:Name="IncreaseTextSizeButton"
+                Content="{Binding IncreaseTextSizeButtonText}"
+                Command="{Binding IncreaseTextSizeCommand}"
+                FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=16}"
+                automation:AutomationProperties.Name="{Binding IncreaseTextSizeLabel}" />
+        <TextBlock Text="{Binding TextScaleDisplay}"
+                   VerticalAlignment="Center"
+                   FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=14}" />
+      </StackPanel>
+      <TextBlock Text="{Binding Title}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=30}" FontWeight="Bold" />
+      <TextBlock Text="{Binding StatusMessage}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=18}" />
+      <TextBlock Text="{Binding DatasetLabel}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=16}" />
+      <TextBlock Text="{Binding LeaderboardDisplay}"
+                 x:Name="CrowdLeaderboardDisplay"
+                 FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=22}"
+                 FontWeight="Bold" />
+      <StackPanel Orientation="Horizontal" Spacing="16">
+        <TextBlock Text="{Binding CurrentFixture.Id}"
+                   FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=22}"
+                   FontWeight="SemiBold" />
+        <TextBlock Text="{Binding CurrentPhase}"
+                   FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=18}" />
+      </StackPanel>
+      <StackPanel Spacing="4">
+        <WrapPanel>
+          <TextBlock Text="{Binding MinuteDisplay}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=20}" TextWrapping="Wrap" MaxWidth="180" Margin="0,0,12,6" />
+          <TextBlock Text="{Binding GoldDifferenceDisplay}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=20}" TextWrapping="Wrap" MaxWidth="240" Margin="0,0,12,6" />
+          <TextBlock Text="{Binding ObjectivesDisplay}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=20}" TextWrapping="Wrap" MaxWidth="280" Margin="0,0,12,6" />
+        </WrapPanel>
+        <WrapPanel>
+          <TextBlock Text="{Binding AliveDisplay}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=20}" TextWrapping="Wrap" MaxWidth="220" Margin="0,0,12,6" />
+          <TextBlock Text="{Binding MapZoneDisplay}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=20}" TextWrapping="Wrap" MaxWidth="180" Margin="0,0,12,6" />
+        </WrapPanel>
+      </StackPanel>
+      <Grid ColumnDefinitions="56,*,120,220">
         <TextBlock Grid.Column="2"
                    Text="{Binding VoteCountLabel}"
                    HorizontalAlignment="Center"
-                   FontWeight="SemiBold" />
+                   FontWeight="SemiBold"
+                   FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=16}" />
         <TextBlock Grid.Column="3"
                    Text="{Binding VotePercentageLabel}"
                    HorizontalAlignment="Center"
-                   FontWeight="SemiBold" />
+                   FontWeight="SemiBold"
+                   FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=16}" />
       </Grid>
       <ItemsControl x:Name="CrowdOptionsList" ItemsSource="{Binding CallOptions}">
         <ItemsControl.ItemTemplate>
           <DataTemplate>
-            <Grid ColumnDefinitions="64,*,120,220" Margin="0,4">
+            <Grid ColumnDefinitions="56,*,120,220" Margin="0,2">
               <Button Grid.Column="0"
                       Content="{Binding Number}"
                       Command="{Binding VoteCommand}"
                       CommandParameter="{Binding CallId}"
-                      MinHeight="64"
-                      FontSize="22"
+                      MinHeight="52"
+                      FontSize="{Binding FontSize}"
                       automation:AutomationProperties.Name="{Binding ScreenReaderName}" />
               <TextBlock Grid.Column="1"
                          Text="{Binding CallId}"
                          VerticalAlignment="Center"
                          Margin="16,0"
-                         FontSize="18" />
+                         FontSize="{Binding FontSize}" />
               <TextBlock Grid.Column="2"
                          Text="{Binding Count}"
                          VerticalAlignment="Center"
                          HorizontalAlignment="Center"
-                         FontSize="20" />
+                         FontSize="{Binding FontSize}" />
               <TextBlock Grid.Column="3"
                          Text="{Binding Percentage}"
                          VerticalAlignment="Center"
                          HorizontalAlignment="Center"
-                         FontSize="18" />
+                         FontSize="{Binding FontSize}" />
             </Grid>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-      <TextBlock Text="{Binding VoteStatus}" FontSize="18" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding VoteStatus}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=18}" FontWeight="SemiBold" />
     </StackPanel>
   </ScrollViewer>
 </Window>

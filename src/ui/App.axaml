@@ -3,5 +3,46 @@
              x:Class="C9CommsClock.UI.App">
   <Application.Styles>
     <FluentTheme />
+    <Style Selector="Button:focus">
+      <Setter Property="BorderBrush" Value="#005FCC" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Button.high-contrast-toggle:focus">
+      <Setter Property="BorderBrush" Value="#005FCC" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Window.high-contrast">
+      <Setter Property="Background" Value="#000000" />
+    </Style>
+    <Style Selector="Window.high-contrast TextBlock">
+      <Setter Property="Foreground" Value="#FFFFFF" />
+    </Style>
+    <Style Selector="Window.high-contrast Button">
+      <Setter Property="Background" Value="#FFFF00" />
+      <Setter Property="Foreground" Value="#000000" />
+      <Setter Property="BorderBrush" Value="#00FFFF" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Window.high-contrast Button:focus">
+      <Setter Property="BorderBrush" Value="#00FFFF" />
+      <Setter Property="BorderThickness" Value="4" />
+    </Style>
+    <Style Selector="Window.high-contrast Button:disabled">
+      <Setter Property="Background" Value="#FFFF00" />
+      <Setter Property="Foreground" Value="#000000" />
+      <Setter Property="BorderBrush" Value="#00FFFF" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Window.high-contrast Button.high-contrast-toggle">
+      <Setter Property="Background" Value="#00FFFF" />
+      <Setter Property="Foreground" Value="#000000" />
+      <Setter Property="BorderBrush" Value="#FFFFFF" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Window.high-contrast Button.high-contrast-toggle:focus">
+      <Setter Property="BorderBrush" Value="#FFFFFF" />
+      <Setter Property="BorderThickness" Value="4" />
+    </Style>
   </Application.Styles>
 </Application>

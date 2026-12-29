@@ -5,5 +5,55 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate asset provenance and prohibited product marks
+        run: bash scripts/check_assets.sh --root .
+      - name: Test asset governance checker
+        run: python tests/integration/test_asset_governance.py
       - name: Check enterprise scaffold structure
         run: python scripts/check_enterprise.py --root .
+
+  dotnet-f5:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: 3.x
+      - name: Install pinned fixture-generator dependency
+        run: python -m pip install --requirement requirements-fixture.txt
+      - name: Restore Windows publish runtime and test projects
+        run: |
+          dotnet restore C9-CommsClock.csproj --runtime win-x64
+          dotnet restore tests/integration/C9-CommsClock.IntegrationTests.csproj --runtime win-x64
+          dotnet restore tests/unit/C9-CommsClock.UnitTests.csproj
+      - name: Build
+        run: dotnet build C9-CommsClock.csproj --no-restore --nologo
+      - name: Run integration tests including packaged booth smoke
+        run: dotnet test tests/integration/C9-CommsClock.IntegrationTests.csproj --no-restore --nologo
+        env:
+          C9_TEST_BLOCK_NETWORK: '1'
+      - name: Run unit harness
+        run: dotnet run --project tests/unit/C9-CommsClock.UnitTests.csproj --no-restore
+      - name: Verify formatting
+        run: |
+          dotnet format C9-CommsClock.csproj --verify-no-changes --no-restore
+          dotnet format tests/integration/C9-CommsClock.IntegrationTests.csproj --verify-no-changes --no-restore
+          dotnet format tests/integration/IpcPeer/C9-CommsClock.IpcPeer.csproj --verify-no-changes --no-restore
+          dotnet format tests/unit/C9-CommsClock.UnitTests.csproj --verify-no-changes --no-restore
+      - name: Verify deterministic fixture
+        run: python scripts/generate_fixture.py --verify
+      - name: Run fixture realism checks
+        run: python tests/integration/test_fixture_realism.py
+      - name: Run asset governance checks
+        run: python tests/integration/test_asset_governance.py
+      - name: Audit application dependencies
+        run: dotnet list C9-CommsClock.csproj package --vulnerable --include-transitive
+      - name: Audit integration test dependencies
+        run: dotnet list tests/integration/C9-CommsClock.IntegrationTests.csproj package --vulnerable --include-transitive
+      - name: Audit IPC peer dependencies
+        run: dotnet list tests/integration/IpcPeer/C9-CommsClock.IpcPeer.csproj package --vulnerable --include-transitive
+      - name: Audit unit test dependencies
+        run: dotnet list tests/unit/C9-CommsClock.UnitTests.csproj package --vulnerable --include-transitive

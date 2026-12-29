@@ -1,7 +1,12 @@
 using System.Threading.Channels;
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Threading;
 using C9CommsClock;
 using C9CommsClock.Core;
 using C9CommsClock.Data;
@@ -87,6 +92,97 @@ public sealed class CrowdUiTests
 
         window.Close();
         await viewModel.StopAsync();
+    }
+
+    [Fact]
+    public void CrowdAccessibilityPreferencesStayWithinTheirApprovedBounds()
+    {
+        var viewModel = new CrowdViewModel(new FakeCrowdIpcClient(), LoadStrings());
+
+        Assert.False(viewModel.IsHighContrast);
+        Assert.Equal(1d, viewModel.TextScale);
+        for (var index = 0; index < 20; index++)
+        {
+            viewModel.IncreaseTextSizeCommand.Execute(null);
+        }
+
+        Assert.Equal(2d, viewModel.TextScale);
+        viewModel.IsHighContrast = true;
+        Assert.True(viewModel.IsHighContrast);
+        for (var index = 0; index < 20; index++)
+        {
+            viewModel.DecreaseTextSizeCommand.Execute(null);
+        }
+
+        Assert.Equal(1d, viewModel.TextScale);
+    }
+
+    [AvaloniaFact]
+    public async Task CrowdWindowExposesAccessiblePreferencesAndAggregateLeaderboard()
+    {
+        using var directory = new TemporaryDirectory();
+        var leaderboard = new LeaderboardStore(directory.Path);
+        leaderboard.RecordCompletedRound(playerWon: true, crowdWon: false);
+        leaderboard.RecordCompletedRound(playerWon: false, crowdWon: true);
+        var client = new FakeCrowdIpcClient();
+        var viewModel = new CrowdViewModel(client, LoadStrings(), leaderboard);
+        await viewModel.StartAsync(CancellationToken.None);
+        client.SetConnected(true);
+        await client.DeliverAsync(CreateState("round-1", RoundPhase.Decision));
+        var window = new CrowdWindow { DataContext = viewModel };
+        window.Show();
+
+        try
+        {
+            var highContrast = window.FindControl<Button>("HighContrastToggle");
+            var decrease = window.FindControl<Button>("DecreaseTextSizeButton");
+            var increase = window.FindControl<Button>("IncreaseTextSizeButton");
+            var leaderboardText = window.FindControl<TextBlock>("CrowdLeaderboardDisplay");
+
+            Assert.NotNull(highContrast);
+            Assert.True(highContrast.Focusable);
+            Assert.True(highContrast.IsTabStop);
+            Assert.Equal(viewModel.HighContrastAutomationName, AutomationProperties.GetName(highContrast));
+            Assert.NotNull(decrease);
+            Assert.True(decrease.IsTabStop);
+            Assert.NotNull(increase);
+            Assert.True(increase.IsTabStop);
+            Assert.NotNull(leaderboardText);
+            Assert.Equal("PRO 1 : 1 CROWD", leaderboardText.Text);
+
+            highContrast.Command!.Execute(highContrast.CommandParameter);
+            Assert.True(viewModel.IsHighContrast);
+            Assert.Contains("high-contrast", window.Classes);
+            Assert.Equal(Color.Parse("#000000"), Assert.IsAssignableFrom<ISolidColorBrush>(window.Background).Color);
+            Assert.Equal(Color.Parse("#00FFFF"), Assert.IsAssignableFrom<ISolidColorBrush>(highContrast.Background).Color);
+            Assert.Equal(Color.Parse("#000000"), Assert.IsAssignableFrom<ISolidColorBrush>(highContrast.Foreground).Color);
+            Assert.Equal(Color.Parse("#FFFF00"), Assert.IsAssignableFrom<ISolidColorBrush>(increase.Background).Color);
+            Assert.Equal(Color.Parse("#000000"), Assert.IsAssignableFrom<ISolidColorBrush>(increase.Foreground).Color);
+            highContrast.Focus();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(highContrast.IsFocused);
+            Assert.Equal(new Thickness(4), highContrast.BorderThickness);
+            increase.Command!.Execute(increase.CommandParameter);
+            Assert.Equal(1.1d, viewModel.TextScale);
+            Assert.Equal(22d, viewModel.CallOptions[0].FontSize, precision: 4);
+            AccessibilityScreenshotCapture.Save(window, "crowd-high-contrast-110.png");
+            for (var index = 0; index < 9; index++)
+            {
+                increase.Command!.Execute(increase.CommandParameter);
+            }
+
+            Assert.Equal(2d, viewModel.TextScale);
+            Assert.Equal(40d, viewModel.CallOptions[0].FontSize, precision: 4);
+
+            leaderboard.RecordCompletedRound(playerWon: true, crowdWon: false);
+            await client.DeliverAsync(CreateState("round-2", RoundPhase.Idle));
+            Assert.Equal("PRO 2 : 1 CROWD", viewModel.LeaderboardDisplay);
+        }
+        finally
+        {
+            window.Close();
+            await viewModel.StopAsync();
+        }
     }
 
     private static EnglishStrings LoadStrings()

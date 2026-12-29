@@ -69,6 +69,8 @@ public sealed class PlayerCrowdCoordinator : IAsyncDisposable
         SchedulePublish();
     }
 
+    public IReadOnlyList<VoteTally> CurrentTally => _voteLedger.GetTally();
+
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         lock (_sync)

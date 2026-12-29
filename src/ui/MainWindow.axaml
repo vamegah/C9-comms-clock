@@ -1,8 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:automation="clr-namespace:Avalonia.Automation;assembly=Avalonia.Controls"
+        xmlns:ui="clr-namespace:C9CommsClock.UI"
         x:Class="C9CommsClock.UI.MainWindow"
         Title="C9 CommsClock"
+        Classes.high-contrast="{Binding IsHighContrast}"
         Width="960"
         Height="720"
         MinWidth="720"
@@ -13,35 +15,68 @@
         PointerMoved="OnPointerMoved"
         PointerWheelChanged="OnPointerWheelChanged"
         Closing="OnClosing">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ui:ScaledFontSizeConverter x:Key="ScaledFontSizeConverter" />
+    </ResourceDictionary>
+  </Window.Resources>
   <Grid RowDefinitions="*,Auto">
     <ScrollViewer Grid.Row="0">
       <StackPanel Margin="32" Spacing="20">
-        <TextBlock Text="C9 CommsClock" FontSize="30" FontWeight="Bold" />
-        <TextBlock Text="{Binding DatasetLabel}" FontSize="16" />
-        <TextBlock Text="{Binding ModelUnavailableMessage}" IsVisible="{Binding IsModelUnavailable}" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button x:Name="HighContrastToggle"
+                  Classes="high-contrast-toggle"
+                  Content="{Binding HighContrastToggleText}"
+                  Command="{Binding ToggleHighContrastCommand}"
+                  FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=14}"
+                  Focusable="True"
+                  IsTabStop="True"
+                  automation:AutomationProperties.Name="{Binding HighContrastAutomationName}" />
+          <Button x:Name="DecreaseTextSizeButton"
+                  Content="{Binding DecreaseTextSizeButtonText}"
+                  Command="{Binding DecreaseTextSizeCommand}"
+                  FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=16}"
+                  automation:AutomationProperties.Name="{Binding DecreaseTextSizeLabel}" />
+          <Button x:Name="IncreaseTextSizeButton"
+                  Content="{Binding IncreaseTextSizeButtonText}"
+                  Command="{Binding IncreaseTextSizeCommand}"
+                  FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=16}"
+                  automation:AutomationProperties.Name="{Binding IncreaseTextSizeLabel}" />
+          <TextBlock Text="{Binding TextScaleDisplay}"
+                     VerticalAlignment="Center"
+                     FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=14}" />
+        </StackPanel>
+        <TextBlock Text="C9 CommsClock" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=30}" FontWeight="Bold" />
+        <TextBlock Text="{Binding DatasetLabel}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=16}" />
+        <TextBlock Text="{Binding ModelUnavailableMessage}"
+                   IsVisible="{Binding IsModelUnavailable}"
+                   FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=16}" />
+        <TextBlock Text="{Binding StorageErrorMessage}"
+                   IsVisible="{Binding HasStorageError}"
+                   FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=16}" />
         <Border Padding="20" CornerRadius="8" BorderThickness="1">
           <StackPanel Spacing="12">
-            <TextBlock Text="{Binding CurrentFixture.Id}" FontSize="22" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding CurrentFixture.Id}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=22}" FontWeight="SemiBold" />
             <WrapPanel>
-              <StackPanel Spacing="4">
-                <TextBlock Text="Minute" />
-                <TextBlock Text="{Binding CurrentFixture.Minute}" FontSize="20" />
+              <StackPanel Spacing="4" Margin="0,0,24,12">
+                <TextBlock Text="Minute" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=14}" />
+                <TextBlock Text="{Binding CurrentFixture.Minute}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=20}" />
               </StackPanel>
-              <StackPanel Spacing="4">
-                <TextBlock Text="Gold difference" />
-                <TextBlock Text="{Binding CurrentFixture.GoldDiff}" FontSize="20" />
+              <StackPanel Spacing="4" Margin="0,0,24,12">
+                <TextBlock Text="Gold difference" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=14}" />
+                <TextBlock Text="{Binding CurrentFixture.GoldDiff}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=20}" />
               </StackPanel>
-              <StackPanel Spacing="4">
-                <TextBlock Text="Objectives US / THEM" />
-                <TextBlock Text="{Binding ObjectivesDisplay}" FontSize="20" />
+              <StackPanel Spacing="4" Margin="0,0,24,12">
+                <TextBlock Text="Objectives US / THEM" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=14}" />
+                <TextBlock Text="{Binding ObjectivesDisplay}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=20}" />
               </StackPanel>
-              <StackPanel Spacing="4">
-                <TextBlock Text="Alive US / THEM" />
-                <TextBlock Text="{Binding AliveDisplay}" FontSize="20" />
+              <StackPanel Spacing="4" Margin="0,0,24,12">
+                <TextBlock Text="Alive US / THEM" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=14}" />
+                <TextBlock Text="{Binding AliveDisplay}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=20}" />
               </StackPanel>
-              <StackPanel Spacing="4">
-                <TextBlock Text="Map zone" />
-                <TextBlock Text="{Binding CurrentFixture.MapZone}" FontSize="20" />
+              <StackPanel Spacing="4" Margin="0,0,24,12">
+                <TextBlock Text="Map zone" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=14}" />
+                <TextBlock Text="{Binding CurrentFixture.MapZone}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=20}" />
               </StackPanel>
             </WrapPanel>
           </StackPanel>
@@ -51,8 +86,8 @@
                 IsVisible="{Binding IsIdle}"
                 IsEnabled="{Binding CanStartRound}"
                 MinHeight="56"
-                FontSize="18" />
-        <TextBlock Text="SHOW STATE" IsVisible="{Binding IsShowState}" FontSize="22" />
+                FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=18}" />
+        <TextBlock Text="SHOW STATE" IsVisible="{Binding IsShowState}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=22}" />
         <ItemsControl x:Name="CallOptionsList"
                       ItemsSource="{Binding CallOptions}"
                       IsVisible="{Binding IsDecision}">
@@ -61,39 +96,48 @@
               <Button Content="{Binding Id}"
                       Command="{Binding Command}"
                       CommandParameter="{Binding Id}"
+                      FontSize="{Binding FontSize}"
+                      automation:AutomationProperties.Name="{Binding ScreenReaderName}"
                       MinHeight="56"
                       Margin="0,4" />
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
         <StackPanel IsVisible="{Binding IsReveal}" Spacing="12">
-          <TextBlock Text="REVEAL" FontSize="22" FontWeight="Bold" />
-          <TextBlock Text="{Binding SelectedCallId}" />
-          <TextBlock Text="{Binding ResultMessage}" FontSize="20" />
-          <TextBlock x:Name="RevealDisclaimerText" Text="{Binding RevealDisclaimer}" FontSize="19" />
+          <TextBlock Text="REVEAL" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=22}" FontWeight="Bold" />
+          <TextBlock Text="{Binding SelectedCallId}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=18}" />
+          <TextBlock Text="{Binding ResultMessage}" FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=20}" />
+          <TextBlock x:Name="RevealDisclaimerText"
+                     Text="{Binding RevealDisclaimer}"
+                     FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=19}" />
         </StackPanel>
         <TextBlock Text="{Binding ResetPrompt}"
                    IsVisible="{Binding IsResetConfirmationPending}"
-                   FontSize="18" />
+                   FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=18}" />
         <TextBlock Text="Kiosk exit: Ctrl+Alt+Shift+Q"
                    IsVisible="{Binding IsKiosk}"
-                   FontSize="14" />
+                   FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=14}" />
       </StackPanel>
     </ScrollViewer>
-    <Border Grid.Row="1" Padding="16,8" BorderThickness="1,1,1,0">
-      <StackPanel Spacing="4">
-        <TextBlock x:Name="AboutLegalHeadingText"
-                   Text="{Binding AboutLegalHeading}"
-                   FontSize="14"
-                   FontWeight="Bold" />
-        <TextBlock x:Name="RiotLegalNoticeText"
-                   Text="{Binding RiotLegalNotice}"
-                   FontSize="19"
-                   TextWrapping="Wrap"
-                   Focusable="True"
-                   IsTabStop="True"
-                   automation:AutomationProperties.Name="{Binding RiotLegalNotice}" />
-      </StackPanel>
+    <Border Grid.Row="1" Padding="16,8" BorderThickness="1,1,1,0" MinHeight="140" MaxHeight="220">
+      <ScrollViewer x:Name="LegalNoticeViewer"
+                    VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled"
+                    MaxHeight="204">
+        <StackPanel Spacing="4">
+          <TextBlock x:Name="AboutLegalHeadingText"
+                     Text="{Binding AboutLegalHeading}"
+                     FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=14}"
+                     FontWeight="Bold" />
+          <TextBlock x:Name="RiotLegalNoticeText"
+                     Text="{Binding RiotLegalNotice}"
+                     FontSize="{Binding TextScale, Converter={StaticResource ScaledFontSizeConverter}, ConverterParameter=19}"
+                     TextWrapping="Wrap"
+                     Focusable="True"
+                     IsTabStop="True"
+                     automation:AutomationProperties.Name="{Binding RiotLegalNotice}" />
+        </StackPanel>
+      </ScrollViewer>
     </Border>
   </Grid>
 </Window>

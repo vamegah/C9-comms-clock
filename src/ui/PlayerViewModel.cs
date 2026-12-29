@@ -16,7 +16,7 @@ public enum PlayerInputResult
     Exit
 }
 
-public sealed record CallOptionItem(string Id, IRelayCommand<string> Command);
+public sealed record CallOptionItem(string Id, IRelayCommand<string> Command, double FontSize, string ScreenReaderName);
 
 public sealed class PlayerViewModel : ObservableObject
 {
@@ -27,6 +27,7 @@ public sealed class PlayerViewModel : ObservableObject
     private readonly RoundController _roundController;
     private readonly IRoundTimer _timer;
     private readonly PlayerCrowdCoordinator? _crowdCoordinator;
+    private readonly LeaderboardStore? _leaderboardStore;
     private CancellationTokenSource? _roundCancellation;
     private Task? _roundTask;
     private CancellationTokenSource? _inactivityCancellation;
@@ -35,10 +36,14 @@ public sealed class PlayerViewModel : ObservableObject
     private bool _isResetConfirmationPending;
     private bool _isKioskExitRequested;
     private bool _isShutdown;
+    private bool _roundStatisticsRecorded;
+    private bool _isHighContrast;
+    private double _textScale = 1;
     private RoundPhase _currentPhase;
     private FixtureState _currentFixture;
     private string? _selectedCallId;
     private string? _resultMessage;
+    private string? _storageErrorMessage;
 
     public PlayerViewModel(
         DatasetLoadResult dataset,
@@ -46,7 +51,8 @@ public sealed class PlayerViewModel : ObservableObject
         EnglishStrings strings,
         RoundController roundController,
         IRoundTimer timer,
-        PlayerCrowdCoordinator? crowdCoordinator = null)
+        PlayerCrowdCoordinator? crowdCoordinator = null,
+        LeaderboardStore? leaderboardStore = null)
     {
         if (dataset.States.Count == 0)
         {
@@ -59,6 +65,7 @@ public sealed class PlayerViewModel : ObservableObject
         _roundController = roundController;
         _timer = timer;
         _crowdCoordinator = crowdCoordinator;
+        _leaderboardStore = leaderboardStore;
         _currentPhase = roundController.CurrentState;
         _currentFixture = dataset.States[0];
         DatasetLabel = dataset.Synthetic
@@ -72,6 +79,9 @@ public sealed class PlayerViewModel : ObservableObject
         StartRoundCommand = new AsyncRelayCommand(StartRoundAsync, () => CanStartRound);
         SelectCallCommand = new RelayCommand<string>(SelectCall, _ => CanSelectCall);
         ConfirmResetCommand = new AsyncRelayCommand(ConfirmResetAsync);
+        ToggleHighContrastCommand = new RelayCommand(ToggleHighContrast);
+        IncreaseTextSizeCommand = new RelayCommand(IncreaseTextSize);
+        DecreaseTextSizeCommand = new RelayCommand(DecreaseTextSize);
         PopulateCallOptions();
         _roundController.StateChanged += OnRoundStateChanged;
         _crowdCoordinator?.UpdateRoundState(_currentFixture, _currentPhase);
@@ -84,6 +94,12 @@ public sealed class PlayerViewModel : ObservableObject
     public IRelayCommand<string> SelectCallCommand { get; }
 
     public IAsyncRelayCommand ConfirmResetCommand { get; }
+
+    public IRelayCommand ToggleHighContrastCommand { get; }
+
+    public IRelayCommand IncreaseTextSizeCommand { get; }
+
+    public IRelayCommand DecreaseTextSizeCommand { get; }
 
     public string DatasetLabel { get; }
 
@@ -101,11 +117,74 @@ public sealed class PlayerViewModel : ObservableObject
 
     public string NoCallSelectedMessage => _strings.NoCallSelected;
 
+    public string HighContrastLabel => _strings.HighContrastLabel;
+
+    public string HighContrastToggleText => string.Format(
+        System.Globalization.CultureInfo.InvariantCulture,
+        _strings.HighContrastToggleFormat,
+        HighContrastLabel,
+        IsHighContrast ? _strings.HighContrastEnabled : _strings.HighContrastDisabled);
+
+    public string HighContrastAutomationName => HighContrastToggleText;
+
+    public string DecreaseTextSizeLabel => _strings.DecreaseTextSizeLabel;
+
+    public string IncreaseTextSizeLabel => _strings.IncreaseTextSizeLabel;
+
+    public string DecreaseTextSizeButtonText => _strings.DecreaseTextSizeButtonText;
+
+    public string IncreaseTextSizeButtonText => _strings.IncreaseTextSizeButtonText;
+
+    public string TextScaleDisplay => string.Format(
+        System.Globalization.CultureInfo.InvariantCulture,
+        _strings.TextScaleFormat,
+        (int)Math.Round(TextScale * 100));
+
+    public string? StorageErrorMessage
+    {
+        get => _storageErrorMessage;
+        private set
+        {
+            if (SetProperty(ref _storageErrorMessage, value))
+            {
+                OnPropertyChanged(nameof(HasStorageError));
+            }
+        }
+    }
+
+    public bool HasStorageError => !string.IsNullOrWhiteSpace(StorageErrorMessage);
+
     public bool ModelConfigured => _dataset.ModelConfigured && _dataset.OutcomeParameters is not null;
 
     public bool IsModelUnavailable => !ModelConfigured;
 
     public bool IsKiosk => _options.Kiosk;
+
+    public bool IsHighContrast
+    {
+        get => _isHighContrast;
+        set
+        {
+            if (SetProperty(ref _isHighContrast, value))
+            {
+                OnPropertyChanged(nameof(HighContrastToggleText));
+                OnPropertyChanged(nameof(HighContrastAutomationName));
+            }
+        }
+    }
+
+    public double TextScale
+    {
+        get => _textScale;
+        private set
+        {
+            if (SetProperty(ref _textScale, value))
+            {
+                OnPropertyChanged(nameof(TextScaleDisplay));
+                PopulateCallOptions();
+            }
+        }
+    }
 
     public bool IsKioskExitRequested => _isKioskExitRequested;
 
@@ -256,8 +335,35 @@ public sealed class PlayerViewModel : ObservableObject
 
     public async Task ConfirmResetAsync()
     {
+        var fixtureBeforeReset = CurrentFixture;
         IsResetConfirmationPending = false;
         await CancelCurrentRoundAsync();
+        try
+        {
+            _leaderboardStore?.Reset();
+            StorageErrorMessage = null;
+        }
+        catch (AtomicWriteException)
+        {
+            StorageErrorMessage = _strings.StorageWriteFailed;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            StorageErrorMessage = _strings.LeaderboardUnavailable;
+        }
+
+        var fixtureIndexBeforeReset = Array.FindIndex(
+            _dataset.States.ToArray(),
+            state => string.Equals(state.Id, fixtureBeforeReset.Id, StringComparison.Ordinal));
+        lock (_sync)
+        {
+            if (fixtureIndexBeforeReset >= 0)
+            {
+                _fixtureIndex = fixtureIndexBeforeReset;
+            }
+        }
+
+        CurrentFixture = fixtureBeforeReset;
 
         if (_roundController.CurrentState != RoundPhase.Reset)
         {
@@ -310,6 +416,8 @@ public sealed class PlayerViewModel : ObservableObject
 
             SelectedCallId = null;
             ResultMessage = null;
+            StorageErrorMessage = null;
+            _roundStatisticsRecorded = false;
             var cancellation = new CancellationTokenSource();
             _roundCancellation = cancellation;
             _roundTask = RunRoundLifecycleAsync(cancellation);
@@ -332,6 +440,11 @@ public sealed class PlayerViewModel : ObservableObject
         }
         finally
         {
+            if (completed)
+            {
+                RecordCompletedRound();
+            }
+
             FixtureState? nextFixture = null;
             lock (_sync)
             {
@@ -446,11 +559,16 @@ public sealed class PlayerViewModel : ObservableObject
 
     private void OnRoundStateChanged(object? sender, RoundPhase phase)
     {
-        CurrentPhase = phase;
-        if (phase == RoundPhase.Reveal && SelectedCallId is null)
+        if (phase == RoundPhase.Reveal)
         {
-            ResultMessage = NoCallSelectedMessage;
+            if (SelectedCallId is null)
+            {
+                ResultMessage = NoCallSelectedMessage;
+            }
+
         }
+
+        CurrentPhase = phase;
     }
 
     private void PopulateCallOptions()
@@ -458,8 +576,89 @@ public sealed class PlayerViewModel : ObservableObject
         CallOptions.Clear();
         foreach (var callId in _currentFixture.CallOptions)
         {
-            CallOptions.Add(new CallOptionItem(callId, SelectCallCommand));
+            CallOptions.Add(new CallOptionItem(
+                callId,
+                SelectCallCommand,
+                18 * TextScale,
+                string.Format(System.Globalization.CultureInfo.InvariantCulture, _strings.CallOptionScreenReaderFormat, callId)));
         }
+    }
+
+    private void RecordCompletedRound()
+    {
+        if (_roundStatisticsRecorded)
+        {
+            return;
+        }
+
+        _roundStatisticsRecorded = true;
+        if (_leaderboardStore is null || _dataset.OutcomeParameters is null)
+        {
+            return;
+        }
+
+        var playerWon = SelectedCallId is not null
+            && OutcomeEngine.Score(CurrentFixture.ToRoundState(), SelectedCallId, _dataset.OutcomeParameters)
+            > CurrentFixture.Baseline.Value + 1e-9;
+        var crowdWon = HasWinningCrowdPlurality();
+
+        try
+        {
+            _leaderboardStore.RecordCompletedRound(playerWon, crowdWon);
+            StorageErrorMessage = null;
+        }
+        catch (AtomicWriteException)
+        {
+            StorageErrorMessage = _strings.StorageWriteFailed;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            StorageErrorMessage = _strings.LeaderboardUnavailable;
+        }
+    }
+
+    private bool HasWinningCrowdPlurality()
+    {
+        if (_crowdCoordinator is null || _dataset.OutcomeParameters is null)
+        {
+            return false;
+        }
+
+        var tallies = _crowdCoordinator.CurrentTally;
+        if (tallies.Count == 0)
+        {
+            return false;
+        }
+
+        var maximumVotes = tallies.Max(tally => tally.Count);
+        if (maximumVotes == 0)
+        {
+            return false;
+        }
+
+        var leaders = tallies.Where(tally => tally.Count == maximumVotes).ToArray();
+        if (leaders.Length != 1)
+        {
+            return false;
+        }
+
+        var score = OutcomeEngine.Score(CurrentFixture.ToRoundState(), leaders[0].CallId, _dataset.OutcomeParameters);
+        return score > CurrentFixture.Baseline.Value + 1e-9;
+    }
+
+    private void IncreaseTextSize()
+    {
+        TextScale = Math.Min(2, Math.Round(TextScale + 0.1, 1));
+    }
+
+    private void ToggleHighContrast()
+    {
+        IsHighContrast = !IsHighContrast;
+    }
+
+    private void DecreaseTextSize()
+    {
+        TextScale = Math.Max(1, Math.Round(TextScale - 0.1, 1));
     }
 
     private void RefreshCommands()
